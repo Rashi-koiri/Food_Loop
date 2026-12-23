@@ -117,7 +117,124 @@ Set up the foundation of the FoodLoop FastAPI backend so future features (auth, 
 
 ## Phase 1 - Authentication
 
-_Not started yet._
+### Purpose
+Let donors and NGOs safely create accounts, log in with a password, receive a signed JWT access token, and access protected endpoints. Also seeds the first `ADMIN` account from environment variables (`backend/.env`) on server startup so nobody can self-register as an admin.
+
+### Files Created / Updated
+- `backend/app/core/security.py` — Argon2 password hashing/verification (`pwdlib`) and JWT creation/decoding (`PyJWT`).
+- `backend/app/schemas/auth.py` — Pydantic models for register, login, internal user storage (`UserInDB`), and safe public user output (`UserResponse`).
+- `backend/app/repositories/user_repository.py` — abstract `UserRepository` interface (adds `get_by_email`) and thread-safe `InMemoryUserRepository`.
+- `backend/app/services/auth_service.py` — business logic for registering users, logging in, and seeding the initial `ADMIN`.
+- `backend/app/core/dependencies.py` — FastAPI dependencies (`get_user_repository`, `get_auth_service`, `get_current_user`, `require_role(...)`) and `HTTPBearer` for Swagger's **Authorize** button.
+- `backend/app/routers/auth.py` — HTTP endpoints `POST /api/auth/register`, `POST /api/auth/login`, and example protected route `GET /api/auth/me`.
+- `backend/app/main.py` — added `lifespan` startup hook to seed the initial `ADMIN` and registered `auth_router`.
+- `backend/tests/test_auth.py` — 11 automated tests covering registration, duplicate emails, `ADMIN` blocking, validation, login, wrong/short passwords, missing/invalid/expired tokens, startup admin seed, and role enforcement.
+- `backend/docs/API_DOCS.md` — started the API docs with auth examples, frontend-to-API field-name mapping table, and frontend integration notes.
+
+### What Each Function / Class Does
+- **`app/core/security.py`**
+  - `hash_password(plain_password)`: scrambles a password using Argon2 before storing it.
+  - `verify_password(plain_password, hashed_password)`: safely checks if a login password matches the stored Argon2 hash.
+  - `create_access_token(user_id, role, ...)`: creates a signed JWT containing `sub` (user ID), `role`, `iat` (issued time), and `exp` (expiry time from `.env`).
+  - `decode_access_token(token, ...)`: verifies the JWT signature and expiry, raising `401` if expired, invalid, or missing required claims.
+- **`app/schemas/auth.py`**
+  - `RegisterRequest`: validates `snake_case` fields, accepts case-insensitive `role` (`donor`/`DONOR`, `ngo`/`NGO`), blocks `ADMIN`, enforces 8-character password minimum, requires `organization_name` for `NGO`, and validates optional `latitude`/`longitude` ranges.
+  - `LoginRequest`: validates email and non-empty password (no minimum length rule on login).
+  - `UserResponse`: the public user shape returned by the API — never contains `password` or `password_hash`.
+  - `UserInDB`: extends `UserResponse` internally with `password_hash` for repository storage.
+- **`app/repositories/user_repository.py`**
+  - `UserRepository`: interface extending `BaseRepository` with `get_by_email(email)`.
+  - `InMemoryUserRepository`: in-memory implementation supporting case-insensitive email lookup.
+- **`app/services/auth_service.py`**
+  - `register_user(payload)`: checks duplicate email (`409`), hashes password with Argon2, sets `verified=False` and `status=PENDING_VERIFICATION` for NGOs (`true`/`ACTIVE` for donors), saves user, and returns `UserResponse`.
+  - `login_user(payload)`: looks up user, verifies Argon2 password hash (generic `401` on failure), generates JWT, returns `{access_token, token_type, user}`.
+  - `seed_initial_admin()`: creates the first `ADMIN` from `.env` on startup if configured and not already present (logs a warning if env values are missing; never logs passwords).
+- **`app/core/dependencies.py`**
+  - `get_current_user`: reads `Authorization: Bearer <token>`, decodes JWT, loads the user from the repository, and returns `UserResponse` (or raises `401`).
+  - `require_role(*allowed_roles)`: returns a dependency that allows only users whose role is in the list (otherwise raises `403`).
+- **`app/routers/auth.py`**
+  - `register` (`POST /api/auth/register`) → `201 Created`
+  - `login` (`POST /api/auth/login`) → `200 OK`
+  - `get_me` (`GET /api/auth/me`) → `200 OK` (requires valid Bearer JWT)
+
+### Request Flow
+1. **Register:** Client sends JSON → `RegisterRequest` validates fields & role → `auth_router.register` calls `auth_service.register_user` → service checks duplicate email via `user_repo.get_by_email`, hashes password with Argon2, stores `UserInDB` via `user_repo.create` → returns `UserResponse` (without password).
+2. **Login:** Client sends email/password → `LoginRequest` validates → `auth_service.login_user` checks user and Argon2 hash → `create_access_token` builds JWT → returns `{access_token, token_type: "bearer", user}`.
+3. **Protected request:** Client sends `Authorization: Bearer <token>` → `get_current_user` extracts & decodes JWT → loads user by `sub` from `user_repo` → route runs with `current_user` (and `require_role` checks permissions if needed).
+
+### Example Request / Response JSON
+
+**Register (`POST /api/auth/register`):**
+```json
+{
+  "name": "Ananya Chatterjee",
+  "email": "ananya@example.com",
+  "password": "StrongPassword123",
+  "role": "donor",
+  "phone": "+91 98765 43210",
+  "address": "24 Park Street, Kolkata 700016"
+}
+```
+Response (`201 Created`):
+```json
+{
+  "success": true,
+  "message": "Account created successfully",
+  "data": {
+    "id": "usr-a1b2c3d4e5f6",
+    "name": "Ananya Chatterjee",
+    "email": "ananya@example.com",
+    "phone": "+91 98765 43210",
+    "role": "DONOR",
+    "organization_name": null,
+    "organization_address": null,
+    "registration_number": null,
+    "address": "24 Park Street, Kolkata 700016",
+    "latitude": null,
+    "longitude": null,
+    "verified": true,
+    "status": "ACTIVE",
+    "created_at": "2026-12-24T02:10:00.123456Z"
+  }
+}
+```
+
+**Login (`POST /api/auth/login`):**
+```json
+{
+  "email": "ananya@example.com",
+  "password": "StrongPassword123"
+}
+```
+Response (`200 OK`):
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIs...",
+    "token_type": "bearer",
+    "user": {
+      "id": "usr-a1b2c3d4e5f6",
+      "name": "Ananya Chatterjee",
+      "email": "ananya@example.com",
+      "phone": "+91 98765 43210",
+      "role": "DONOR",
+      "organization_name": null,
+      "organization_address": null,
+      "registration_number": null,
+      "address": "24 Park Street, Kolkata 700016",
+      "latitude": null,
+      "longitude": null,
+      "verified": true,
+      "status": "ACTIVE",
+      "created_at": "2026-12-24T02:10:00.123456Z"
+    }
+  }
+}
+```
+
+See [API_DOCS.md](./API_DOCS.md) for full error examples, the frontend field-name mapping table, and frontend integration steps.
 
 ## Phase 2 - User APIs
 

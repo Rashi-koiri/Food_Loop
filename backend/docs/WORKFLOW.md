@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 0 - Setup (done)
+CURRENT PHASE: PHASE 1 - Authentication (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -148,14 +148,33 @@ PHASE 1 - Authentication
    missing fields, no token, invalid token, expired token.
  Done when: register, login and an example protected route work in
  /docs with the Authorize button.
+ FRONTEND CONTRACT (decided after reading the frontend):
+ - Role input is case-insensitive (donor/DONOR); stored and
+   returned as DONOR, NGO, ADMIN.
+ - API JSON uses snake_case. Register body: name, email, password,
+   role, phone, address, organization_name (required if NGO),
+   organization_address, registration_number, latitude, longitude
+   (latitude/longitude optional, validated ranges).
+ - Password minimum length 8 on register. No length rule on login.
+ - User object returned: id, name, email, phone, role,
+   organization_name, organization_address, registration_number,
+   address, latitude, longitude, verified (false for NGO until an
+   admin verifies), status, created_at. Never return the password.
+ - Login returns {access_token, token_type, user}.
+ - Responses use {success, message, data} and errors use
+   {success, message, errors}.
+ - Document a field-name mapping table (frontend name -> API name)
+   in docs/API_DOCS.md, and list what the frontend must change.
  Checklist:
- - [ ] POST /api/auth/register: role DONOR or NGO only, unique email, password min length, never create ADMIN
- - [ ] POST /api/auth/login: return JWT access token (user id, role, expiry from env) and basic user info
- - [ ] Argon2 password hashing; never store or return passwords
- - [ ] Dependencies: get_current_user and require_role(...)
- - [ ] Create the first ADMIN from env values on startup using the in-memory repository
- - [ ] Tests: register, duplicate email, login, wrong password, missing fields, no token, invalid token, expired token
- - [ ] Register, login, and an example protected route work in /docs with the Authorize button
+ - [x] POST /api/auth/register: role DONOR or NGO only, unique email, password min length, never create ADMIN
+ - [x] POST /api/auth/login: return JWT access token (user id, role, expiry from env) and basic user info
+ - [x] Argon2 password hashing; never store or return passwords
+ - [x] Dependencies: get_current_user and require_role(...)
+ - [x] Create the first ADMIN from env values on startup using the in-memory repository
+ - [x] Tests: register, duplicate email, login, wrong password, missing fields, no token, invalid token, expired token
+ - [x] Register, login, and an example protected route work in /docs with the Authorize button
+ - [x] Follow the Frontend Contract above and start docs/API_DOCS.md
+   with the register and login examples and the field-name table
 
 PHASE 2 - User APIs
  - GET /api/users/me, PUT /api/users/me (cannot change role, email
