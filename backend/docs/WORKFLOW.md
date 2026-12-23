@@ -1,0 +1,282 @@
+CURRENT PHASE: PHASE 0 - Setup (done)
+
+=== CURRENT STATE (already done, do NOT redo) ===
+- Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
+  branch is frontend-development, owned by my teammate for the
+  React frontend.
+- I am working on branch backend-development (never switch
+  branches or touch frontend-development).
+- OS: Windows, PowerShell, Python 3.14.
+- backend/venv exists and is active. Packages already installed:
+  fastapi[standard], uvicorn, pydantic-settings, PyJWT,
+  pwdlib[argon2], pytest. backend/requirements.txt and
+  backend/.gitignore already exist. Do NOT delete or recreate
+  venv, and do NOT edit venv/.
+- - Run all commands from the backend/ folder. Always use the venv's
+  Python explicitly (your own terminal may not have the venv
+  active):
+  Server:  venv\Scripts\python -m uvicorn app.main:app --reload
+  Tests:   venv\Scripts\python -m pytest
+  Install: venv\Scripts\python -m pip install <package>
+  Never use plain "python", "pip", "uvicorn" or "pytest", and never
+  install packages globally.- If you need a new package, tell me which one and why, and wait
+  for approval. Then update requirements.txt.
+- Never print or invent real secrets. Put only placeholder values
+  in .env.example, and I will create my own .env.
+
+=== GIT STATUS SO FAR ===
+- I already made and pushed ONE commit, "Set up backend
+  environment" (backend/.gitignore and backend/requirements.txt),
+  with: git push -u origin backend-development. The branch is
+  published on GitHub, so plain "git push" now works.
+- From now on, do NOT run git add, commit or push yourself. I run
+  Git manually from the FOODLOOP_main folder.
+- At the end of EVERY phase, after your summary, give me a
+  "Git commands" section with:
+  1. git status -u, and what files I should see (only backend/
+     files, nothing from venv/, no .env).
+  2. git add backend
+  3. git commit -m "<a clear message for this phase>"
+  4. git push
+  5. A one-line explanation of what each command does, in simple
+     English, because I am a beginner.
+- Warn me if any file that should not be uploaded appears
+  (.env, venv/, __pycache__, or anything outside backend/).
+- Do not edit .gitignore except to add lines.
+
+You are helping me build the backend for FoodLoop, a surplus-food
+redistribution platform. I am a beginner at Python backends, so
+explain things in simple English.
+
+=== HARD RULES (follow in every phase) ===
+1. Work ONLY inside backend/. Never touch frontend/, database/ or ml/.
+2. Stack: Python, FastAPI, Pydantic, JWT (PyJWT), password hashing
+   (pwdlib with Argon2), Uvicorn, Pytest.
+3. Do NOT: create a MySQL database, tables, SQL scripts, SQLAlchemy
+   models or any MySQL connection. Do NOT train ML models, create
+   prediction datasets or implement demand forecasting. Another
+   teammate does these.
+4. Use temporary in-memory repositories with sample data. Routes
+   call services, services call repositories. Define repository
+   interfaces so a MySQL repository can replace the in-memory one
+   without changing routes or services.
+5. The matching service is rule-based. Never call it AI or ML in
+   code, comments or docs.
+6. Secrets (JWT secret, admin password) come from environment
+   variables in .env. Never hardcode them or put real values in
+   any file. Provide a .env.example.
+7. Work on ONE phase at a time. When a phase is done, STOP, show a
+   summary and wait for me to say "start phase N". Never begin the
+   next phase on your own.
+8. Follow backend/docs/WORKFLOW.md strictly. If you want to
+   change the plan, ask me first.
+
+=== DOCS ===
+backend/docs/WORKFLOW.md (this file)
+ - Under each phase, keep a checklist ("- [ ]" items). Tick items
+   off as phases finish. Do not delete, reword or reorder rules or
+   phases without asking me.
+backend/docs/HOW_IT_WORKS.md
+ - After each phase, add a beginner-friendly section: purpose,
+   files created, what each function does, the request flow, and
+   example request/response JSON. Keep a glossary (JWT, hashing,
+   route, schema, service, repository, status code).
+
+=== TARGET STRUCTURE (create gradually, per phase) ===
+backend/
+  app/
+    main.py
+    core/ (config.py, security.py, dependencies.py, responses.py,
+           exceptions.py)
+    schemas/        (Pydantic request/response models)
+    routers/        (HTTP routes only, no business logic)
+    services/       (business rules, including matching_service.py)
+    repositories/   (base interfaces + in_memory implementations)
+  tests/
+  docs/
+  .env.example  requirements.txt  README.md
+
+=== API RESPONSE FORMAT ===
+Success: {"success": true, "message": "...", "data": ...}
+Error:   {"success": false, "message": "...", "errors": [...]}
+Use correct status codes: 200, 201, 400, 401, 403, 404, 409, 422.
+Validation errors must have readable messages.
+
+=== PHASES ===
+
+PHASE 0 - Setup
+ - Folder structure, main.py, config via pydantic-settings, .env.example
+ - CORS for the React dev URL from env (default http://localhost:5173)
+ - Global exception handlers matching the response format above
+ - GET /api/health, Swagger at /docs
+ - Base repository interface and in-memory store pattern
+ - Update requirements.txt
+ Done when: server runs with
+ "uvicorn app.main:app --reload" and /docs opens.
+ Checklist:
+ - [x] Folder structure, main.py, config via pydantic-settings, .env.example
+ - [x] CORS for the React dev URL from env (default http://localhost:5173)
+ - [x] Global exception handlers matching the response format above
+ - [x] GET /api/health, Swagger at /docs
+ - [x] Base repository interface and in-memory store pattern
+ - [x] Update requirements.txt
+ - [x] Server runs with "venv\Scripts\python -m uvicorn app.main:app --reload" and /docs opens
+
+PHASE 1 - Authentication
+ - POST /api/auth/register: role DONOR or NGO only. Fields: name,
+   email (unique), password (min length rule), role, organization
+   name, phone, address, latitude, longitude. ADMIN can never be
+   created through this route.
+ - POST /api/auth/login returns a JWT access token (user id, role,
+   expiry from env) and basic user info.
+ - Argon2 password hashing, never store or return passwords.
+ - Dependencies: get_current_user and require_role(...).
+ - Create the first ADMIN from env values on startup, using the
+   in-memory repository.
+ - Tests: register, duplicate email, login, wrong password,
+   missing fields, no token, invalid token, expired token.
+ Done when: register, login and an example protected route work in
+ /docs with the Authorize button.
+ Checklist:
+ - [ ] POST /api/auth/register: role DONOR or NGO only, unique email, password min length, never create ADMIN
+ - [ ] POST /api/auth/login: return JWT access token (user id, role, expiry from env) and basic user info
+ - [ ] Argon2 password hashing; never store or return passwords
+ - [ ] Dependencies: get_current_user and require_role(...)
+ - [ ] Create the first ADMIN from env values on startup using the in-memory repository
+ - [ ] Tests: register, duplicate email, login, wrong password, missing fields, no token, invalid token, expired token
+ - [ ] Register, login, and an example protected route work in /docs with the Authorize button
+
+PHASE 2 - User APIs
+ - GET /api/users/me, PUT /api/users/me (cannot change role, email
+   or verification status).
+ - Tests: unauthorized access, profile update, forbidden fields.
+ Checklist:
+ - [ ] GET /api/users/me
+ - [ ] PUT /api/users/me (cannot change role, email, or verification status)
+ - [ ] Tests: unauthorized access, profile update, forbidden fields
+
+PHASE 3 - Donations
+ - POST /api/donations (DONOR only): food name, category,
+   description, quantity and unit (kg or meals), preparation time,
+   veg/non-veg, storage conditions, allergens, pickup address,
+   latitude, longitude, pickup deadline, image URL, contact.
+ - GET /api/donations with filters: category, status, food type,
+   minimum quantity, and location (latitude, longitude, radius_km
+   using the Haversine formula, sorted by distance).
+ - GET /api/donations/{id}, PUT /api/donations/{id}, PATCH
+   /api/donations/{id}/cancel.
+ - Validate: quantity > 0, deadline in the future and after
+   preparation time. Only the owner can edit or cancel. Editing is
+   blocked once the donation is past LISTED. Cancelling is blocked
+   after pickup.
+ - Add urgency_score based on time left before the deadline (a
+   simple rule, not ML).
+ - Seed a few sample donations.
+ - Tests: validation, ownership, cancel rules, filters.
+ Checklist:
+ - [ ] POST /api/donations (DONOR only) with all donation fields
+ - [ ] GET /api/donations with category, status, food type, minimum quantity, and location filters (Haversine, sorted by distance)
+ - [ ] GET /api/donations/{id}, PUT /api/donations/{id}, PATCH /api/donations/{id}/cancel
+ - [ ] Validate quantity > 0, deadline in future and after preparation time, owner-only edit/cancel, edit blocked past LISTED, cancel blocked after pickup
+ - [ ] Add rule-based urgency_score based on time left before deadline
+ - [ ] Seed a few sample donations
+ - [ ] Tests: validation, ownership, cancel rules, filters
+
+PHASE 4 - NGO requests
+ - POST /api/requests (NGO only): category, food type, quantity
+   needed, needed-by time, notes.
+ - GET /api/requests (NGO sees own, ADMIN sees all).
+ - ADD the missing endpoints: PUT /api/requests/{id} and
+   PATCH /api/requests/{id}/cancel, owner only.
+ - Tests: role checks, validation, ownership.
+ Checklist:
+ - [ ] POST /api/requests (NGO only): category, food type, quantity needed, needed-by time, notes
+ - [ ] GET /api/requests (NGO sees own, ADMIN sees all)
+ - [ ] PUT /api/requests/{id} and PATCH /api/requests/{id}/cancel (owner only)
+ - [ ] Tests: role checks, validation, ownership
+
+PHASE 5 - Rule-based matching and match management
+ - services/matching_service.py, kept separate. Score each
+   donation/request pair with clear weights: category match, food
+   type match, quantity fit, distance, pickup deadline, and NGO
+   requirements. Return a ranked list, each with a score and
+   readable reasons. Weights are constants at the top of the file.
+ - GET /api/matches/recommended: NGOs get recommended donations,
+   donors get suitable NGOs for their donations.
+ - PATCH /api/matches/{id}/accept and /reject (NGO only, owner
+   only). Prevent duplicate acceptance, check the donation is
+   still available, and handle two NGOs accepting at the same time.
+ - Match statuses: PENDING, ACCEPTED, REJECTED. On reject, the
+   donation returns to LISTED (ask me to confirm this rule).
+ - Tests: scoring examples, ranking order, duplicate acceptance,
+   expired donation, permissions.
+ Checklist:
+ - [ ] Separate services/matching_service.py with top-level weight constants, rule-based scoring, and readable reasons
+ - [ ] GET /api/matches/recommended (recommended donations for NGOs, suitable NGOs for donors)
+ - [ ] PATCH /api/matches/{id}/accept and /reject (NGO only, owner only, prevent duplicate acceptance, check availability, handle simultaneous accepts)
+ - [ ] Match statuses: PENDING, ACCEPTED, REJECTED (confirm rule that reject returns donation to LISTED)
+ - [ ] Tests: scoring examples, ranking order, duplicate acceptance, expired donation, permissions
+
+PHASE 6 - Donation tracking
+ - Status flow: LISTED -> MATCHED -> ACCEPTED -> PICKED_UP ->
+   IN_TRANSIT -> DELIVERED -> COMPLETED, plus CANCELLED and
+   REJECTED where appropriate.
+ - One transitions table in the service. Reject invalid jumps and
+   going backwards with 400 or 409.
+ - POST /api/tracking/{match_id} to update status, and GET
+   /api/tracking/{match_id} for status plus history with
+   timestamps and who changed it. Define who may do each step
+   (for example the NGO marks PICKED_UP) and show me the table.
+ - Tests: every valid transition, invalid transitions, permissions.
+ Checklist:
+ - [ ] Status flow: LISTED -> MATCHED -> ACCEPTED -> PICKED_UP -> IN_TRANSIT -> DELIVERED -> COMPLETED, plus CANCELLED and REJECTED
+ - [ ] Single transitions table in the service rejecting invalid jumps and backwards moves with 400 or 409
+ - [ ] POST /api/tracking/{match_id} and GET /api/tracking/{match_id} with status history (timestamps and actor), plus step permission table shown for review
+ - [ ] Tests: every valid transition, invalid transitions, permissions
+
+PHASE 7 - Notifications
+ - A notification service called by other services (match found,
+   accepted, rejected, status changed, deadline near).
+ - GET /api/notifications (own only), PATCH
+   /api/notifications/{id}/read (owner only).
+ - Tests: created on events, own-only access, mark as read.
+ Checklist:
+ - [ ] Notification service called by other services (match found, accepted, rejected, status changed, deadline near)
+ - [ ] GET /api/notifications (own only)
+ - [ ] PATCH /api/notifications/{id}/read (owner only)
+ - [ ] Tests: created on events, own-only access, mark as read
+
+PHASE 8 - Admin
+ - GET /api/admin/dashboard: platform totals and counts by status.
+   Use real counts only.
+ - ADD the missing endpoints: GET /api/admin/users, PATCH
+   /api/admin/users/{id}/verify, GET /api/admin/donations, GET
+   /api/admin/matches.
+ - Tests: admin-only, non-admin gets 403.
+ Checklist:
+ - [ ] GET /api/admin/dashboard with real platform totals and counts by status
+ - [ ] GET /api/admin/users and PATCH /api/admin/users/{id}/verify
+ - [ ] GET /api/admin/donations and GET /api/admin/matches
+ - [ ] Tests: admin-only, non-admin gets 403
+
+PHASE 9 - Finish
+ - Complete pytest suite and a Postman collection (JSON file) with
+   example requests for every endpoint and the error cases.
+ - docs/API_DOCS.md with example request and response JSON for
+   every endpoint, and auth instructions for the frontend dev.
+ - docs/DATA_MODEL.md with the fields and relationships the APIs
+   expect, for the MySQL teammate.
+ - docs/MYSQL_MIGRATION.md explaining how to replace the in-memory
+   repositories.
+ - README.md with setup and run steps, and a final requirements.txt.
+ Checklist:
+ - [ ] Complete pytest suite
+ - [ ] Postman collection (JSON file) with example requests for every endpoint and error cases
+ - [ ] docs/API_DOCS.md with example request/response JSON for every endpoint and auth instructions for the frontend dev
+ - [ ] docs/DATA_MODEL.md with fields and relationships the APIs expect, for the MySQL teammate
+ - [ ] docs/MYSQL_MIGRATION.md explaining how to replace the in-memory repositories
+ - [ ] README.md with setup and run steps, and final requirements.txt
+
+=== START ===
+Do nothing until I say "start phase N". At the start of every
+phase, re-read this whole file.
