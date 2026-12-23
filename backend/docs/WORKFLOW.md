@@ -70,6 +70,17 @@ explain things in simple English.
    next phase on your own.
 8. Follow backend/docs/WORKFLOW.md strictly. If you want to
    change the plan, ask me first.
+9. ML is built by a teammate, so leave a clean connection point:
+   - Create services/prediction_service.py with an interface
+     (abstract class) such as PredictionService, with methods like
+     predict_demand(area, category, date_range).
+   - Add a placeholder implementation that returns "not available
+     yet" (HTTP 501 if exposed through an API). It must NOT
+     return fake numbers, sample predictions or made-up forecasts.
+   - Routes and services depend on the interface only, so my
+     teammate can drop in the trained model later without
+     rewriting the API.
+   - Never claim a trained model is integrated.
 
 === DOCS ===
 backend/docs/WORKFLOW.md (this file)
