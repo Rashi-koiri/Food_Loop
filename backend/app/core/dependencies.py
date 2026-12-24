@@ -11,6 +11,7 @@ from app.core.security import decode_access_token
 from app.repositories.user_repository import InMemoryUserRepository, UserRepository
 from app.schemas.auth import UserResponse, UserRole
 from app.services.auth_service import AuthService, to_user_response
+from app.services.user_service import UserService
 
 # Single in-memory user repository shared across requests until MySQL replaces it.
 _user_repository = InMemoryUserRepository()
@@ -30,6 +31,13 @@ def get_auth_service(
 ) -> AuthService:
     """Provide an AuthService wired to the current repository and settings."""
     return AuthService(user_repo=user_repo, app_settings=app_settings)
+
+
+def get_user_service(
+    user_repo: UserRepository = Depends(get_user_repository),
+) -> UserService:
+    """Provide a UserService wired to the current repository."""
+    return UserService(user_repo=user_repo)
 
 
 def get_current_user(

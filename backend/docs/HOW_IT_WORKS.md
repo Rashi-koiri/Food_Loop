@@ -238,7 +238,89 @@ See [API_DOCS.md](./API_DOCS.md) for full error examples, the frontend field-nam
 
 ## Phase 2 - User APIs
 
-_Not started yet._
+### Purpose
+Let logged-in users view and update their own profile details (`GET /api/users/me` and `PUT /api/users/me`) while strictly protecting account fields like `role`, `email`, `verified`, `status`, `id`, `created_at`, and passwords.
+
+### Files Created / Updated
+- `backend/app/schemas/user.py` — `UpdateProfileRequest` schema with the 8 optional editable fields, `extra="forbid"` to reject forbidden/unknown fields with `422`, and `email` allowed only for the unchanged-email check.
+- `backend/app/services/user_service.py` — `UserService` with `get_profile` and `update_profile` (enforces the email rule, non-nullable fields, and NGO `organization_name` rule).
+- `backend/app/routers/users.py` — HTTP routes `GET /api/users/me` and `PUT /api/users/me` (protected by `get_current_user`).
+- `backend/app/core/dependencies.py` — added `get_user_service`.
+- `backend/app/main.py` — registered `users_router`.
+- `backend/tests/test_users.py` — 17 automated tests (unauthorized access, partial/full updates, clearing nullable fields, NGO `organization_name` guard, email rule, and all forbidden/unknown fields).
+- `backend/docs/API_DOCS.md` — added `GET`/`PUT /api/users/me` examples and Phase 2 frontend notes.
+
+### What Each Function / Class Does
+- **`app/schemas/user.py`**
+  - `UpdateProfileRequest`: accepts any subset of `name`, `phone`, `address`, `organization_name`, `organization_address`, `registration_number`, `latitude`, `longitude`, plus optional `email`. Rejects any other field (`id`, `role`, `verified`, `status`, `created_at`, `password`, `password_hash`, `city`, `area`, etc.) with `422` naming the field.
+- **`app/services/user_service.py`**
+  - `get_profile(user_id)`: loads the user from `UserRepository` and returns `UserResponse` (without `password_hash`).
+  - `update_profile(user_id, payload)`:
+    1. Checks `email` if sent: ignores it if unchanged (case-insensitive), or raises `422 "Email cannot be changed"` if different or `null`.
+    2. Checks required fields (`name`, `phone`, `address`) cannot be set to `null`.
+    3. Ensures `NGO` accounts cannot clear `organization_name` to empty or `null`.
+    4. Copies the user record with only the updated fields and saves it via `user_repo.update`.
+- **`app/routers/users.py`**
+  - `get_my_profile` (`GET /api/users/me`) → `200 OK`
+  - `update_my_profile` (`PUT /api/users/me`) → `200 OK`
+
+### Request Flow
+1. Client sends `GET` or `PUT /api/users/me` with `Authorization: Bearer <access_token>`.
+2. `get_current_user` verifies the JWT and loads the user (`401` if missing/invalid/expired).
+3. For `PUT`, Pydantic validates the body against `UpdateProfileRequest` (`422` on invalid values or any forbidden/unknown field).
+4. The router calls `UserService`, which checks business rules and calls `UserRepository`.
+5. The router returns `{"success": true, "message": "...", "data": <UserResponse>}`.
+
+### Example Request / Response JSON
+
+**Request:** `PUT /api/users/me`
+```json
+{
+  "name": "Ananya Kitchen Lead",
+  "phone": "+91 90000 11111",
+  "organization_name": "Saffron Courtyard",
+  "latitude": 22.5419,
+  "longitude": 88.3526
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Profile updated successfully",
+  "data": {
+    "id": "usr-a1b2c3d4e5f6",
+    "name": "Ananya Kitchen Lead",
+    "email": "ananya@example.com",
+    "phone": "+91 90000 11111",
+    "role": "DONOR",
+    "organization_name": "Saffron Courtyard",
+    "organization_address": null,
+    "registration_number": null,
+    "address": "24 Park Street, Kolkata 700016",
+    "latitude": 22.5419,
+    "longitude": 88.3526,
+    "verified": true,
+    "status": "ACTIVE",
+    "created_at": "2026-12-24T02:10:00.123456Z"
+  }
+}
+```
+
+**Different Email Error (`422 Unprocessable Entity`):**
+```json
+{
+  "success": false,
+  "message": "Email cannot be changed",
+  "errors": [
+    {
+      "field": "email",
+      "message": "Email cannot be changed"
+    }
+  ]
+}
+```
 
 ## Phase 3 - Donations
 

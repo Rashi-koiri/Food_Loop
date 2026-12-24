@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — started in **Phase 1 (Authentication)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 2 (User APIs)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -264,6 +264,123 @@ Authorization: Bearer <access_token>
 
 ---
 
+### `GET /api/users/me` (Protected)
+Returns the currently logged-in user's profile. Uses the same `UserResponse` shape as Phase 1 (never returns passwords or hashes).
+
+**Header:**
+```http
+Authorization: Bearer <access_token>
+```
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Profile retrieved successfully",
+  "data": {
+    "id": "usr-a1b2c3d4e5f6",
+    "name": "Rohan Sen",
+    "email": "rohan@ngo.example.com",
+    "phone": "+91 98201 11223",
+    "role": "NGO",
+    "organization_name": "Asha Annadaan Foundation",
+    "organization_address": "18 Gariahat Road, Ballygunge, Kolkata",
+    "registration_number": "NGO-WB-2021-4892",
+    "address": "18 Gariahat Road, Kolkata 700019",
+    "latitude": 22.528,
+    "longitude": 88.3659,
+    "verified": false,
+    "status": "PENDING_VERIFICATION",
+    "created_at": "2026-12-24T02:10:00.123456Z"
+  }
+}
+```
+
+---
+
+### `PUT /api/users/me` (Protected)
+Updates editable fields on the currently logged-in user's profile. All editable fields are **optional** so partial updates work cleanly.
+
+- **Editable fields (8):**
+  - `name` (min 2, max 120; cannot be `null`)
+  - `phone` (10–15 digits; cannot be `null`)
+  - `address` (min 6, max 300; cannot be `null`)
+  - `organization_name` (max 160; nullable for `DONOR`, **cannot be empty/`null` for `NGO`**)
+  - `organization_address` (max 300; nullable)
+  - `registration_number` (max 80; nullable)
+  - `latitude` (`-90` to `90`; nullable)
+  - `longitude` (`-180` to `180`; nullable)
+- **Email rule:**
+  - If `email` is included and matches the current user's email (case-insensitive), it is **ignored**.
+  - If `email` is included and is different (or `null`), returns **`422`** with message `"Email cannot be changed"`.
+- **Forbidden fields (`422` naming the field):**
+  - `id`, `role`, `verified`, `status`, `created_at`, `password`, `password_hash`, and any unknown field (including `city` and `area`, which are kept out of Phase 2).
+
+**Request Body (partial update example):**
+```json
+{
+  "name": "Rohan S.",
+  "phone": "+91 98201 99999",
+  "registration_number": "NGO-WB-2021-4892",
+  "latitude": 22.53,
+  "longitude": 88.367
+}
+```
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Profile updated successfully",
+  "data": {
+    "id": "usr-a1b2c3d4e5f6",
+    "name": "Rohan S.",
+    "email": "rohan@ngo.example.com",
+    "phone": "+91 98201 99999",
+    "role": "NGO",
+    "organization_name": "Asha Annadaan Foundation",
+    "organization_address": "18 Gariahat Road, Ballygunge, Kolkata",
+    "registration_number": "NGO-WB-2021-4892",
+    "address": "18 Gariahat Road, Kolkata 700019",
+    "latitude": 22.53,
+    "longitude": 88.367,
+    "verified": false,
+    "status": "PENDING_VERIFICATION",
+    "created_at": "2026-12-24T02:10:00.123456Z"
+  }
+}
+```
+
+**Different Email Error (`422 Unprocessable Entity`):**
+```json
+{
+  "success": false,
+  "message": "Email cannot be changed",
+  "errors": [
+    {
+      "field": "email",
+      "message": "Email cannot be changed"
+    }
+  ]
+}
+```
+
+**Forbidden Field Error (`422 Unprocessable Entity`):**
+```json
+{
+  "success": false,
+  "message": "Validation failed. Please check the submitted fields.",
+  "errors": [
+    {
+      "field": "role",
+      "message": "Extra inputs are not permitted"
+    }
+  ]
+}
+```
+
+---
+
 ## Frontend → API Field-Name Mapping Table
 
 The React frontend currently uses `camelCase` form/profile names; the FastAPI backend uses `snake_case`.
@@ -317,3 +434,8 @@ The React frontend currently uses `camelCase` form/profile names; the FastAPI ba
    - Update `getDashboardPathForRole`, `ProtectedRoute`, and UI checks (or normalize `.toLowerCase()` when mapping to UI routes/labels).
 7. **Map response user fields if UI expects camelCase:**
    - `organization_name` ↔ `organizationName`, `organization_address` ↔ `organizationAddress`, `registration_number` ↔ `registrationId`, `created_at` ↔ `joinedAt`.
+8. **Phase 2 profile/settings page changes (`DonorSettings.jsx` & `NGOSettings.jsx`):**
+   - **Make the `email` input read-only/disabled** (users cannot change email; sending a different email returns `422 "Email cannot be changed"`).
+   - Map `registrationId` → `registration_number` and `organizationName` → `organization_name` when calling `PUT /api/users/me`.
+   - Do **not** send `city`, `area`, `role`, `verified`, `status`, `id`, `created_at`, or password fields in `PUT /api/users/me`.
+   - Build `coordinates` (`[latitude, longitude]`) on the frontend from `user.latitude` and `user.longitude` wherever map/dashboard views expect a `[lat, lng]` array (when both values are not `null`).

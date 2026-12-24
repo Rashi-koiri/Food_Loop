@@ -11,6 +11,7 @@ from app.core.dependencies import get_user_repository
 from app.core.exceptions import register_exception_handlers
 from app.routers.auth import router as auth_router
 from app.routers.health import router as health_router
+from app.routers.users import router as users_router
 from app.services.auth_service import AuthService
 
 
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     # Register API routers.
     application.include_router(health_router)
     application.include_router(auth_router)
+    application.include_router(users_router)
 
     return application
 

@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 1 - Authentication (done)
+CURRENT PHASE: PHASE 2 - User APIs (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -180,10 +180,32 @@ PHASE 2 - User APIs
  - GET /api/users/me, PUT /api/users/me (cannot change role, email
    or verification status).
  - Tests: unauthorized access, profile update, forbidden fields.
+ FRONTEND CONTRACT (decided after reading the frontend):
+ - Endpoints: GET /api/users/me and PUT /api/users/me, returning
+   {success, message, data: UserResponse} (same Phase 1 user shape).
+ - Editable fields on PUT /api/users/me (all optional for partial
+   updates; same validation rules as register): name, phone,
+   address, organization_name (cannot be cleared to empty/null for
+   NGO), organization_address, registration_number, latitude
+   (-90 to 90), longitude (-180 to 180).
+ - Forbidden fields (id, role, verified, status, created_at,
+   password, password_hash, and any unknown field) return 422
+   naming the field.
+ - Email rule: if PUT /api/users/me includes email and it equals
+   the current user's email (case-insensitive), ignore it; if it
+   is different, return 422 with message "Email cannot be changed".
+ - Keep city and area out of Phase 2 (use address + latitude and
+   longitude). Password change and notification preference storage
+   are also out of scope for Phase 2.
+ - Frontend notes for docs/API_DOCS.md: make email read-only in
+   DonorSettings.jsx and NGOSettings.jsx; map registrationId ->
+   registration_number and organizationName -> organization_name;
+   build coordinates ([latitude, longitude]) on the frontend from
+   latitude and longitude.
  Checklist:
- - [ ] GET /api/users/me
- - [ ] PUT /api/users/me (cannot change role, email, or verification status)
- - [ ] Tests: unauthorized access, profile update, forbidden fields
+ - [x] GET /api/users/me
+ - [x] PUT /api/users/me (cannot change role, email, or verification status)
+ - [x] Tests: unauthorized access, profile update, forbidden fields
 
 PHASE 3 - Donations
  - POST /api/donations (DONOR only): food name, category,
