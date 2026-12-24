@@ -617,3 +617,40 @@ The React frontend currently uses `camelCase` form/profile names; the FastAPI ba
 | `CANCELLED` | *(no separate state yet)* | `cancelled` | Cancelled by owner before pickup |
 | `REJECTED` | `rejected` | *(not present)* | Match rejected by NGO |
 | `EXPIRED` | `expired` | `expired` | `LISTED` donation whose `pickup_deadline` has passed |
+
+---
+
+## Phase 3 Query-Filter Mapping (`GET /api/donations`)
+
+| Frontend Filter Name | Backend Query Param | Notes |
+|---|---|---|
+| `search` | `search` | Keyword match on `food_name`, `description`, `donor_name`, `area`, `pickup_address` |
+| `category` | `category` | Use the API value from the category label map below (omit when `'all'`) |
+| `maxDistance` | `radius_km` | **`latitude` and `longitude` are required together with `radius_km`** (passing `radius_km` without both returns `422`) |
+| `referenceCoords[0]` | `latitude` | Must be sent together with `longitude` |
+| `referenceCoords[1]` | `longitude` | Must be sent together with `latitude` |
+| `minQuantity` | `min_quantity` | Minimum quantity (`>= 0`) |
+| `deadlineHours` | `deadline_hours` | Only `LISTED` donations expiring within this many hours |
+| `dietaryType` | `food_type` | `VEG` or `NON_VEG` (accepts `non-veg`; omit when `'all'`) |
+| `availableOnly` | `status=LISTED` | Send `status=LISTED` when `availableOnly` is checked |
+| `status` | `status` | Use API uppercase status (omit when `'all'`) |
+
+---
+
+## Phase 3 Category Label Map (Frontend Label → API Value)
+
+| Frontend Label | Backend API `food_category` |
+|---|---|
+| `Cooked Meals` | `COOKED_MEALS` |
+| `Bakery & Bread` | `BAKERY` |
+| `Fresh Produce` | `PRODUCE` |
+| `Packaged Food` | `PACKAGED` |
+| `Dairy & Beverages` | `DAIRY` |
+| `Sweets & Snacks` | `OTHER` |
+
+---
+
+## Additional Frontend Notes (Phases 0–3)
+
+- **Derived dashboard fields:** `estimatedMeals` and `estimatedValueINR` (used in `DonorDashboard.jsx`) are **not** returned by the backend — compute them on the frontend from `quantity` and `unit` if needed.
+- **CORS origins:** `CORS_ORIGINS` in `backend/.env` accepts a comma-separated list, so it can hold both `http://localhost:5173` and `http://127.0.0.1:5173` (`CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`). See `backend/.env.example`.
