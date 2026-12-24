@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
 
+    # Sample data seeding (Phase 3): disabled by default so tests stay empty
+    seed_sample_data: bool = False
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Return CORS origins as a cleaned list of URLs."""

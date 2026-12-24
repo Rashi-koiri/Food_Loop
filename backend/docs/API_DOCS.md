@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 2 (User APIs)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 3 (Donations)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -381,6 +381,130 @@ Updates editable fields on the currently logged-in user's profile. All editable 
 
 ---
 
+### `POST /api/donations` (Protected — `DONOR` only)
+Creates a new surplus food donation listing with status `LISTED`.
+
+- **Timezone rule:** Naive datetimes (no offset/`Z`, e.g. `"2026-12-25T18:30:00"`) are treated as **IST (UTC+5:30)** and converted to UTC. Datetimes with an offset or `Z` are converted to UTC. All stored and returned timestamps are UTC ISO-8601 strings ending in `Z`.
+- **Image rule:** `image_url` accepts an optional `http://` or `https://` URL (max `500` chars). Base64 `data:image/...` strings are rejected with `422`.
+- **Enums:**
+  - `food_category` (case-insensitive input, stored uppercase): `COOKED_MEALS`, `PRODUCE`, `BAKERY`, `DAIRY`, `PACKAGED`, `OTHER`
+  - `food_type` (case-insensitive, accepts `"non-veg"`): `VEG`, `NON_VEG`
+  - `unit` (case-insensitive, accepts `"litres"` as alias for `"liters"`; `"crates"` dropped): `kg`, `meals`, `packets`, `boxes`, `liters`
+- **Urgency (RULE-BASED, NOT ML):** `urgency_score` (`0–100`) and `urgency_level` (`HIGH` / `MEDIUM` / `LOW`) are calculated strictly from hours left before `pickup_deadline`.
+- **Validation:** `quantity > 0`, `pickup_deadline` must be in the future and after `prepared_at`.
+
+**Request Body:**
+```json
+{
+  "food_name": "Steamed Rice & Mixed Vegetable Curry",
+  "food_category": "cooked_meals",
+  "description": "Afternoon buffet surplus packed safely in clean insulated steel containers.",
+  "quantity": 28,
+  "unit": "kg",
+  "food_type": "veg",
+  "prepared_at": "2026-12-25T12:00:00",
+  "pickup_deadline": "2026-12-25T18:30:00",
+  "storage_conditions": "Hot / Insulated Container",
+  "allergens": "Dairy (paneer)",
+  "special_instructions": "Bring thermal crates.",
+  "available_pickup_window": "Today 6:00 PM - 8:30 PM",
+  "pickup_address": "24 Park Street, Park Circus, Kolkata 700016",
+  "area": "Park Street, Kolkata",
+  "latitude": 22.5535,
+  "longitude": 88.3523,
+  "image_url": "https://example.com/rice-curry.jpg",
+  "contact_person": "Ananya Chatterjee",
+  "contact_phone": "+91 98765 43210"
+}
+```
+
+**Success Response (`201 Created`):**
+```json
+{
+  "success": true,
+  "message": "Donation created successfully",
+  "data": {
+    "id": "don-a1b2c3d4e5",
+    "donor_id": "usr-a1b2c3d4e5f6",
+    "donor_name": "Saffron Courtyard Kitchen",
+    "food_name": "Steamed Rice & Mixed Vegetable Curry",
+    "food_category": "COOKED_MEALS",
+    "description": "Afternoon buffet surplus packed safely in clean insulated steel containers.",
+    "quantity": 28.0,
+    "unit": "kg",
+    "food_type": "VEG",
+    "prepared_at": "2026-12-25T06:30:00Z",
+    "pickup_deadline": "2026-12-25T13:00:00Z",
+    "storage_conditions": "Hot / Insulated Container",
+    "allergens": "Dairy (paneer)",
+    "special_instructions": "Bring thermal crates.",
+    "available_pickup_window": "Today 6:00 PM - 8:30 PM",
+    "pickup_address": "24 Park Street, Park Circus, Kolkata 700016",
+    "area": "Park Street, Kolkata",
+    "latitude": 22.5535,
+    "longitude": 88.3523,
+    "image_url": "https://example.com/rice-curry.jpg",
+    "contact_person": "Ananya Chatterjee",
+    "contact_phone": "+91 98765 43210",
+    "status": "LISTED",
+    "urgency_score": 85,
+    "urgency_level": "HIGH",
+    "distance_km": null,
+    "created_at": "2026-12-25T02:05:00.123456Z",
+    "updated_at": "2026-12-25T02:05:00.123456Z"
+  }
+}
+```
+
+---
+
+### `GET /api/donations` (Public)
+Lists and filters donations. Any `LISTED` donation whose `pickup_deadline` has passed is returned as `status: "EXPIRED"`.
+
+**Optional Query Parameters:**
+- `category` — `COOKED_MEALS`, `PRODUCE`, `BAKERY`, `DAIRY`, `PACKAGED`, `OTHER`
+- `status` — `LISTED`, `MATCHED`, `ACCEPTED`, `PICKED_UP`, `IN_TRANSIT`, `DELIVERED`, `COMPLETED`, `CANCELLED`, `REJECTED`, `EXPIRED`
+- `food_type` — `VEG`, `NON_VEG` (accepts `non-veg`)
+- `min_quantity` — minimum `quantity` (`>= 0`)
+- `latitude` + `longitude` + `radius_km` — Haversine distance filter in km (must pass both `latitude` and `longitude` together; returns `distance_km` and sorts nearest-first)
+- `search` — keyword match across `food_name`, `description`, `donor_name`, `area`, `pickup_address`
+- `deadline_hours` — only `LISTED` donations expiring within this many hours
+
+**Example:** `GET /api/donations?latitude=22.5535&longitude=88.3523&radius_km=6&status=LISTED`
+
+---
+
+### `GET /api/donations/{id}` (Public)
+Returns one donation by ID (or `404 Not Found`).
+
+---
+
+### `PUT /api/donations/{id}` (Protected — owner `DONOR` only)
+Partial or full update of editable fields.
+- Non-owner → `403 Forbidden`
+- Blocked once status is past `LISTED` (or `EXPIRED`) → `409 Conflict`
+- Re-validates `quantity > 0`, `pickup_deadline > prepared_at`, and `pickup_deadline > now`
+
+---
+
+### `PATCH /api/donations/{id}/cancel` (Protected — owner `DONOR` only)
+Sets status to `CANCELLED`.
+- Non-owner → `403 Forbidden`
+- Blocked once `PICKED_UP`, `IN_TRANSIT`, `DELIVERED`, `COMPLETED`, already `CANCELLED`, or `EXPIRED` → `409 Conflict`
+
+---
+
+### Phase 3 Sample Data (`SEED_SAMPLE_DATA`)
+- Disabled by default (`SEED_SAMPLE_DATA=false` in `backend/.env.example`) so tests always start with an empty store.
+- Set `SEED_SAMPLE_DATA=true` in your local `backend/.env` to seed **2 sample `DONOR` accounts** (random unguessable passwords generated at startup, never printed or saved) and **5 Kolkata/Howrah sample donations** with relative future deadlines.
+
+---
+
+### Rule 9 — ML Prediction Placeholder (`app/services/prediction_service.py`)
+No trained ML model is integrated yet. `PredictionService` defines the abstract interface (including `predict_urgency(food_category, quantity, hours_until_expiry, distance_km, pickup_hour)` matching `ml/predict.py`'s 5 inputs and `predict_demand(area, category, date_range)`). `PlaceholderPredictionService` raises HTTP `501` and never imports `ml/` or returns fake predictions.
+
+---
+
 ## Frontend → API Field-Name Mapping Table
 
 The React frontend currently uses `camelCase` form/profile names; the FastAPI backend uses `snake_case`.
@@ -439,3 +563,57 @@ The React frontend currently uses `camelCase` form/profile names; the FastAPI ba
    - Map `registrationId` → `registration_number` and `organizationName` → `organization_name` when calling `PUT /api/users/me`.
    - Do **not** send `city`, `area`, `role`, `verified`, `status`, `id`, `created_at`, or password fields in `PUT /api/users/me`.
    - Build `coordinates` (`[latitude, longitude]`) on the frontend from `user.latitude` and `user.longitude` wherever map/dashboard views expect a `[lat, lng]` array (when both values are not `null`).
+9. **Phase 3 donation pages (`AddDonation.jsx`, `FoodDiscovery.jsx`, `MapPage.jsx`, `StatusBadge.jsx`):**
+   - Map `foodName → food_name`, `category → food_category` (e.g. `'Cooked Meals' → 'COOKED_MEALS'`, `'Sweets & Snacks' → 'OTHER'`), `dietaryType → food_type`, `preparedAt/preparedDate → prepared_at`, `bestBefore → pickup_deadline`, `storageCondition → storage_conditions`, `handlingInstructions → special_instructions`, `availablePickupTime → available_pickup_window`, `coordinates: [lat, lng] → latitude/longitude`, `contactPerson/contactPhone → contact_person/contact_phone`.
+   - Convert date/time inputs to ISO-8601 strings ending in `Z` (naive strings are assumed IST `UTC+5:30` by the backend).
+   - Send an `http(s)` `image_url` or `null` instead of base64 `imagePreview` (`data:image/...` returns `422`).
+   - Update `StatusBadge.jsx` and filter pills to map the API's uppercase statuses using the table below.
+   - Do **not** send `"crates"` as a unit (allowed: `kg`, `meals`, `packets`, `boxes`, `liters`; `"litres"` is accepted as an alias for `"liters"`).
+
+---
+
+## Phase 3 Donation Field-Name Mapping Table (Frontend → SQL → ML → API)
+
+| Frontend Field | SQL (`donations`) | ML (`ml/predict.py` / CSV) | Backend API Field |
+|---|---|---|---|
+| `id` | `id` | — | `id` |
+| `donorId` | `donor_id` | — | `donor_id` |
+| `donorName` | *(join `users`)* | — | `donor_name` |
+| `foodName` | `title` | — | `food_name` |
+| `category` (display label) | `food_category` | `food_category` | `food_category` (`COOKED_MEALS`, `PRODUCE`, `BAKERY`, `DAIRY`, `PACKAGED`, `OTHER`) |
+| `description` | `description` | — | `description` |
+| `quantity` | `quantity` | `quantity` | `quantity` |
+| `unit` (`boxes`, `litres`) | `unit` (`crates`, `liters`) | — | `unit` (`kg`, `meals`, `packets`, `boxes`, `liters`; alias `litres` → `liters`) |
+| `dietaryType` (`veg`, `non-veg`) | *(missing)* | — | `food_type` (`VEG`, `NON_VEG`) |
+| `preparedAt` / `preparedDate` | *(missing)* | — | `prepared_at` (UTC `Z`) |
+| `bestBefore` / `bestBeforeDate`+`Time` | `expiry_time` | `hours_until_expiry` *(derived)* | `pickup_deadline` (UTC `Z`) |
+| `storageCondition` | *(missing)* | — | `storage_conditions` |
+| `allergens` | *(missing)* | — | `allergens` |
+| `specialInstructions` / `handlingInstructions` | *(missing)* | — | `special_instructions` |
+| `availablePickupTime` | *(missing)* | `pickup_hour` *(derived)* | `available_pickup_window` |
+| `pickupAddress` | `pickup_address` | — | `pickup_address` |
+| `area` | *(missing)* | — | `area` |
+| `coordinates[0]` | `lat` | `distance_km` *(derived)* | `latitude` |
+| `coordinates[1]` | `lng` | `distance_km` *(derived)* | `longitude` |
+| `imageUrl` / `imagePreview` | `image_url` | — | `image_url` (HTTP/HTTPS URL only, max 500 chars) |
+| `contactPerson` | *(missing)* | — | `contact_person` |
+| `contactPhone` | *(missing)* | — | `contact_phone` |
+| `distanceKm` | — | `distance_km` | `distance_km` *(query-time computed)* |
+| *(not in mock)* | — | `urgency_level` *(future ML)* | `urgency_score` (0–100) & `urgency_level` (`HIGH`/`MEDIUM`/`LOW`) — **rule-based, NOT ML** |
+
+---
+
+## Status Mapping Table (Frontend vs SQL vs Backend API)
+
+| Backend API Status | Frontend Status | SQL (`donations.status`) | Meaning |
+|---|---|---|---|
+| `LISTED` | `available` | `available` | Posted by donor, open for matching/claiming |
+| `MATCHED` | *(no separate state yet)* | *(not present)* | Matched to an NGO request, awaiting NGO accept/reject |
+| `ACCEPTED` | `claimed` / `pickup_scheduled` | `claimed` | NGO accepted the donation / pickup arranged |
+| `PICKED_UP` | `picked_up` | *(not present)* | NGO picked up the food |
+| `IN_TRANSIT` | *(no separate state yet)* | `in_transit` | Food is on the way |
+| `DELIVERED` | *(no separate state yet)* | *(not present)* | Arrived at NGO/shelter |
+| `COMPLETED` | `completed` | `completed` | Redistribution finished |
+| `CANCELLED` | *(no separate state yet)* | `cancelled` | Cancelled by owner before pickup |
+| `REJECTED` | `rejected` | *(not present)* | Match rejected by NGO |
+| `EXPIRED` | `expired` | `expired` | `LISTED` donation whose `pickup_deadline` has passed |

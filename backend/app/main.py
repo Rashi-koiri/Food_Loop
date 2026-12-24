@@ -7,21 +7,38 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings, settings
-from app.core.dependencies import get_user_repository
+from app.core.dependencies import get_donation_repository, get_user_repository
 from app.core.exceptions import register_exception_handlers
 from app.routers.auth import router as auth_router
+from app.routers.donations import router as donations_router
 from app.routers.health import router as health_router
 from app.routers.users import router as users_router
 from app.services.auth_service import AuthService
+from app.services.donation_service import DonationService
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Run startup tasks (seed initial ADMIN from environment variables)."""
-    repo_provider = application.dependency_overrides.get(get_user_repository, get_user_repository)
+    """Run startup tasks (seed initial ADMIN and optional sample data)."""
+    user_repo_provider = application.dependency_overrides.get(
+        get_user_repository, get_user_repository
+    )
+    donation_repo_provider = application.dependency_overrides.get(
+        get_donation_repository, get_donation_repository
+    )
     settings_provider = application.dependency_overrides.get(get_settings, get_settings)
-    auth_service = AuthService(user_repo=repo_provider(), app_settings=settings_provider())
+
+    user_repo = user_repo_provider()
+    donation_repo = donation_repo_provider()
+    app_settings = settings_provider()
+
+    auth_service = AuthService(user_repo=user_repo, app_settings=app_settings)
     auth_service.seed_initial_admin()
+
+    if app_settings.seed_sample_data:
+        donation_service = DonationService(donation_repo=donation_repo, user_repo=user_repo)
+        donation_service.seed_sample_data()
+
     yield
 
 
@@ -52,6 +69,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(auth_router)
     application.include_router(users_router)
+    application.include_router(donations_router)
 
     return application
 

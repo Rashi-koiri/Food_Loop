@@ -324,7 +324,33 @@ Let logged-in users view and update their own profile details (`GET /api/users/m
 
 ## Phase 3 - Donations
 
-_Not started yet._
+### Purpose
+Allow verified/logged-in `DONOR` accounts to list surplus food donations, allow anyone to discover and filter donations (including nearby distance search with the Haversine formula), enforce ownership and edit/cancel rules, compute a **rule-based** urgency score (NOT ML), and leave a clean placeholder interface (`PredictionService`) for the future ML model.
+
+### Files Created / Updated
+- `backend/app/schemas/donation.py` — enums (`FoodCategory`, `FoodType`, `DonationUnit`, `DonationStatus`, `UrgencyLevel`), IST→UTC datetime conversion, `image_url` validation (no base64), create/update/DB/response models with UTC `Z` serialization.
+- `backend/app/repositories/donation_repository.py` — `DonationRepository` interface and thread-safe `InMemoryDonationRepository`.
+- `backend/app/services/donation_service.py` — `haversine_distance_km`, `calculate_rule_based_urgency` (simple rules, NOT ML), `get_effective_status` (marks overdue `LISTED` donations as `EXPIRED`), `DonationService`, and optional `SEED_SAMPLE_DATA` seeding (2 sample donors with random unguessable passwords + 5 Kolkata/Howrah donations with relative deadlines).
+- `backend/app/services/prediction_service.py` — Rule 9 placeholder interface `PredictionService` (5 inputs matching `ml/predict.py` + `predict_demand`) and `PlaceholderPredictionService` returning HTTP `501` (never imports `ml/` or returns fake predictions).
+- `backend/app/routers/donations.py` — `POST /api/donations`, `GET /api/donations`, `GET /api/donations/{id}`, `PUT /api/donations/{id}`, `PATCH /api/donations/{id}/cancel`.
+- `backend/app/core/config.py` & `backend/.env.example` — added `SEED_SAMPLE_DATA=false`.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired donation repository, service, prediction placeholder, router, and startup sample seeding when `SEED_SAMPLE_DATA=true`.
+- `backend/tests/test_donations.py` — 7 comprehensive tests covering auth/roles, validation, IST→UTC conversion, ownership, edit/cancel locks, `EXPIRED` status, Haversine radius sorting, `SEED_SAMPLE_DATA`, and the Rule 9 `501` stub.
+- `backend/docs/API_DOCS.md` — added all Phase 3 endpoints, full field-name mapping table (Frontend → SQL → ML → API), and status-mapping table.
+
+### Key Concepts Explained Simply
+- **Haversine formula (`haversine_distance_km`):** calculates the real-world straight-line distance in kilometers between two GPS points (`latitude`, `longitude`) on Earth's curved surface. When you filter by `latitude`, `longitude`, and `radius_km`, the API keeps only donations inside that radius and sorts closest first.
+- **Rule-based urgency (NOT ML):** checks how many hours are left before `pickup_deadline`:
+  - `<= 2h` → `95` (`HIGH`), `<= 4h` → `85` (`HIGH`), `<= 8h` → `70` (`MEDIUM`), `<= 24h` → `45` (`MEDIUM`), `<= 72h` → `25` (`LOW`), `> 72h` → `10` (`LOW`), overdue `<= 0h` → `100` (`HIGH` and shown as `EXPIRED` if still `LISTED`).
+- **Timezone rule (IST → UTC):** if a client sends a datetime without a timezone (like `"2026-12-25T18:30:00"`), the backend treats it as **IST (UTC+5:30)** and converts it to **UTC** (`"2026-12-25T13:00:00Z"`). If the client already includes `Z` or an offset like `+05:30`, it converts that to UTC too. Every response ends in `Z`.
+- **Sample seeding (`SEED_SAMPLE_DATA`):** off by default so automated tests always start with an empty store. Turn it on in your local `.env` to load 5 sample Kolkata/Howrah listings owned by 2 sample donors (whose passwords are generated randomly in memory at startup and never stored or printed).
+
+### Request Flow
+1. **Create:** `DONOR` sends `POST /api/donations` with Bearer JWT → `require_role(UserRole.DONOR)` checks auth & role → Pydantic validates fields, units, `image_url`, and IST→UTC dates → `DonationService` checks `pickup_deadline` is in the future → saves via `DonationRepository` → returns `201` with `LISTED` and rule-based urgency.
+2. **Discover:** Anyone sends `GET /api/donations?...` → `DonationService` loads items, computes `EXPIRED` and rule-based urgency, applies filters and optional Haversine distance, sorts, and returns `200`.
+3. **Edit / Cancel:** `DONOR` calls `PUT` or `PATCH /cancel` → service verifies ownership (`403`), edit lock (`LISTED` only → `409`), or cancel lock (blocked once picked up/completed/cancelled/expired → `409`).
+
+See [API_DOCS.md](./API_DOCS.md) for complete Phase 3 JSON examples, field-name mapping table, and status-mapping table.
 
 ## Phase 4 - NGO Requests
 

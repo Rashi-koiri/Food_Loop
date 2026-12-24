@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 2 - User APIs (done)
+CURRENT PHASE: PHASE 3 - Donations (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -225,14 +225,60 @@ PHASE 3 - Donations
    simple rule, not ML).
  - Seed a few sample donations.
  - Tests: validation, ownership, cancel rules, filters.
+ FRONTEND CONTRACT (decided after reading frontend, database/, ml/):
+ - Field names (snake_case): food_name, food_category, description,
+   quantity, unit, food_type, prepared_at, pickup_deadline,
+   storage_conditions, allergens, special_instructions,
+   available_pickup_window, pickup_address, area, latitude,
+   longitude, image_url, contact_person, contact_phone.
+   Auto/read-only response fields: id, donor_id, donor_name, status,
+   urgency_score, urgency_level, distance_km (when location query
+   is provided), created_at, updated_at.
+ - food_category enum (matches SQL + ML, case-insensitive input,
+   stored uppercase): COOKED_MEALS, PRODUCE, BAKERY, DAIRY,
+   PACKAGED, OTHER.
+ - food_type enum (case-insensitive, accepts "non-veg"): VEG,
+   NON_VEG.
+ - unit enum (case-insensitive, accepts "litres" as alias for
+   "liters"; drop "crates"): kg, meals, packets, boxes, liters.
+ - Statuses: LISTED, MATCHED, ACCEPTED, PICKED_UP, IN_TRANSIT,
+   DELIVERED, COMPLETED, CANCELLED, REJECTED, EXPIRED (a LISTED
+   donation past its pickup_deadline is shown as EXPIRED).
+ - Images: image_url only (optional HTTP/HTTPS URL, max 500 chars).
+   Reject base64 data:image strings with 422.
+ - Timezone rule: naive datetimes (no offset/Z) are treated as IST
+   (UTC+5:30, fixed offset, no extra package). Datetimes with an
+   offset or Z are converted to UTC. Always store and return UTC
+   ISO-8601 strings ending in Z.
+ - Sample seeding: seed 2 clearly-marked sample DONOR accounts with
+   random unguessable passwords generated at startup (never printed
+   or stored in any file) to own the seeded Kolkata/Howrah sample
+   donations. Seed ONLY when SEED_SAMPLE_DATA=true in .env /
+   .env.example. Tests always use an empty store. Seeded deadlines
+   are relative to now.
+ - Filters on GET /api/donations: category, status, food_type,
+   min_quantity, latitude + longitude + radius_km (Haversine,
+   sorted nearest-first), search, deadline_hours.
+ - Urgency: urgency_score (0-100) and urgency_level (HIGH/MEDIUM/
+   LOW) are RULE-BASED from time left before pickup_deadline, NOT ML.
+ - Rule 9 PredictionService placeholder: method accepts the same 5
+   inputs as ml/predict.py (food_category, quantity,
+   hours_until_expiry, distance_km, pickup_hour) and returns "not
+   available yet" (never imports or calls anything in ml/, never
+   returns fake predictions).
+ - Phase 3 docs/API_DOCS.md notes: include a field-name mapping
+   table (frontend name -> SQL column -> ML input -> API name) and
+   a status-mapping table (frontend available/claimed/
+   pickup_scheduled/picked_up/completed/expired and SQL statuses
+   vs API statuses).
  Checklist:
- - [ ] POST /api/donations (DONOR only) with all donation fields
- - [ ] GET /api/donations with category, status, food type, minimum quantity, and location filters (Haversine, sorted by distance)
- - [ ] GET /api/donations/{id}, PUT /api/donations/{id}, PATCH /api/donations/{id}/cancel
- - [ ] Validate quantity > 0, deadline in future and after preparation time, owner-only edit/cancel, edit blocked past LISTED, cancel blocked after pickup
- - [ ] Add rule-based urgency_score based on time left before deadline
- - [ ] Seed a few sample donations
- - [ ] Tests: validation, ownership, cancel rules, filters
+ - [x] POST /api/donations (DONOR only) with all donation fields
+ - [x] GET /api/donations with category, status, food type, minimum quantity, and location filters (Haversine, sorted by distance)
+ - [x] GET /api/donations/{id}, PUT /api/donations/{id}, PATCH /api/donations/{id}/cancel
+ - [x] Validate quantity > 0, deadline in future and after preparation time, owner-only edit/cancel, edit blocked past LISTED, cancel blocked after pickup
+ - [x] Add rule-based urgency_score based on time left before deadline
+ - [x] Seed a few sample donations
+ - [x] Tests: validation, ownership, cancel rules, filters
 
 PHASE 4 - NGO requests
  - POST /api/requests (NGO only): category, food type, quantity

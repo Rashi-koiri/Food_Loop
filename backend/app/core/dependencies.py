@@ -8,13 +8,17 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.core.security import decode_access_token
+from app.repositories.donation_repository import DonationRepository, InMemoryDonationRepository
 from app.repositories.user_repository import InMemoryUserRepository, UserRepository
 from app.schemas.auth import UserResponse, UserRole
 from app.services.auth_service import AuthService, to_user_response
+from app.services.donation_service import DonationService
+from app.services.prediction_service import PlaceholderPredictionService, PredictionService
 from app.services.user_service import UserService
 
-# Single in-memory user repository shared across requests until MySQL replaces it.
+# Single in-memory repositories shared across requests until MySQL replaces them.
 _user_repository = InMemoryUserRepository()
+_donation_repository = InMemoryDonationRepository()
 
 # Enables the "Authorize" button in Swagger UI (/docs) using Bearer tokens.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -23,6 +27,11 @@ bearer_scheme = HTTPBearer(auto_error=False)
 def get_user_repository() -> UserRepository:
     """Provide the active UserRepository implementation."""
     return _user_repository
+
+
+def get_donation_repository() -> DonationRepository:
+    """Provide the active DonationRepository implementation."""
+    return _donation_repository
 
 
 def get_auth_service(
@@ -38,6 +47,19 @@ def get_user_service(
 ) -> UserService:
     """Provide a UserService wired to the current repository."""
     return UserService(user_repo=user_repo)
+
+
+def get_donation_service(
+    donation_repo: DonationRepository = Depends(get_donation_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+) -> DonationService:
+    """Provide a DonationService wired to the current repositories."""
+    return DonationService(donation_repo=donation_repo, user_repo=user_repo)
+
+
+def get_prediction_service() -> PredictionService:
+    """Provide the ML prediction interface (currently placeholder returning 501)."""
+    return PlaceholderPredictionService()
 
 
 def get_current_user(
