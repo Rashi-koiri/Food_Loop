@@ -9,16 +9,19 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.core.security import decode_access_token
 from app.repositories.donation_repository import DonationRepository, InMemoryDonationRepository
+from app.repositories.request_repository import InMemoryRequestRepository, RequestRepository
 from app.repositories.user_repository import InMemoryUserRepository, UserRepository
 from app.schemas.auth import UserResponse, UserRole
 from app.services.auth_service import AuthService, to_user_response
 from app.services.donation_service import DonationService
 from app.services.prediction_service import PlaceholderPredictionService, PredictionService
+from app.services.request_service import RequestService
 from app.services.user_service import UserService
 
 # Single in-memory repositories shared across requests until MySQL replaces them.
 _user_repository = InMemoryUserRepository()
 _donation_repository = InMemoryDonationRepository()
+_request_repository = InMemoryRequestRepository()
 
 # Enables the "Authorize" button in Swagger UI (/docs) using Bearer tokens.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -32,6 +35,11 @@ def get_user_repository() -> UserRepository:
 def get_donation_repository() -> DonationRepository:
     """Provide the active DonationRepository implementation."""
     return _donation_repository
+
+
+def get_request_repository() -> RequestRepository:
+    """Provide the active RequestRepository implementation."""
+    return _request_repository
 
 
 def get_auth_service(
@@ -55,6 +63,14 @@ def get_donation_service(
 ) -> DonationService:
     """Provide a DonationService wired to the current repositories."""
     return DonationService(donation_repo=donation_repo, user_repo=user_repo)
+
+
+def get_request_service(
+    request_repo: RequestRepository = Depends(get_request_repository),
+    app_settings: Settings = Depends(get_settings),
+) -> RequestService:
+    """Provide a RequestService wired to the current repository and settings."""
+    return RequestService(request_repo=request_repo, app_settings=app_settings)
 
 
 def get_prediction_service() -> PredictionService:

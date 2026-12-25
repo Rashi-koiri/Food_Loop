@@ -12,6 +12,7 @@ from app.core.exceptions import register_exception_handlers
 from app.routers.auth import router as auth_router
 from app.routers.donations import router as donations_router
 from app.routers.health import router as health_router
+from app.routers.requests import router as requests_router
 from app.routers.users import router as users_router
 from app.services.auth_service import AuthService
 from app.services.donation_service import DonationService
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(users_router)
     application.include_router(donations_router)
+    application.include_router(requests_router)
 
     return application
 

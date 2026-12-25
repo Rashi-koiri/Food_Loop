@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 3 (Donations)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 4 (NGO Requests)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -654,3 +654,132 @@ The React frontend currently uses `camelCase` form/profile names; the FastAPI ba
 
 - **Derived dashboard fields:** `estimatedMeals` and `estimatedValueINR` (used in `DonorDashboard.jsx`) are **not** returned by the backend — compute them on the frontend from `quantity` and `unit` if needed.
 - **CORS origins:** `CORS_ORIGINS` in `backend/.env` accepts a comma-separated list, so it can hold both `http://localhost:5173` and `http://127.0.0.1:5173` (`CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`). See `backend/.env.example`.
+
+---
+
+## Phase 4 — NGO Food-Need Requests
+
+> **Important distinction:** Phase 4 `/api/requests` represents **open NGO food-need requests** (used by Phase 5 rule-based matching against donor donations).
+> The frontend's existing `NGORequests.jsx` claim cards (`donationId`, `donorName`, `pending`/`approved`/`rejected`) map to **Phase 5 matches**, **NOT** Phase 4 requests.
+
+### `REQUIRE_VERIFIED_NGO` Setting
+- `REQUIRE_VERIFIED_NGO=false` is the default in `backend/.env.example` and `config.py` so testing works before Phase 8 adds admin verification.
+- When `true`, any `NGO` with `verified: false` calling `POST /api/requests` gets **`403 Forbidden`**:
+  `"Your NGO account must be verified by an admin before creating requests."`
+- **This setting will be switched to `true` after Phase 8** (`PATCH /api/admin/users/{id}/verify`) is ready.
+
+---
+
+### `POST /api/requests` (Protected — `NGO` only)
+Creates a new `OPEN` food-need request.
+
+- **Reuses Phase 3 enums:**
+  - `food_category`: `COOKED_MEALS`, `PRODUCE`, `BAKERY`, `DAIRY`, `PACKAGED`, `OTHER` (case-insensitive)
+  - `food_type`: `VEG`, `NON_VEG` (accepts `"non-veg"`)
+  - `unit`: `kg`, `meals`, `packets`, `boxes`, `liters` (accepts `"litres"` alias; `"crates"` not allowed)
+- **Location rule:** uses request `latitude` + `longitude` if sent (both required together); otherwise falls back to the NGO user's profile `latitude` + `longitude`; otherwise stores `null` / `null`.
+- **Timezone rule:** same as Phase 3 — naive datetimes are treated as **IST (UTC+5:30)**; stored and returned as UTC ISO-8601 ending in **`Z`**.
+- **Validation:** `quantity_needed > 0`, `needed_by` in the future, unknown/forbidden fields rejected (`422`).
+
+**Request Body:**
+```json
+{
+  "food_category": "cooked_meals",
+  "food_type": "veg",
+  "quantity_needed": 30,
+  "unit": "kg",
+  "needed_by": "2026-12-26T18:30:00",
+  "notes": "Hot vegetarian meals for evening shelter dinner."
+}
+```
+
+**Success Response (`201 Created`):**
+```json
+{
+  "success": true,
+  "message": "Request created successfully",
+  "data": {
+    "id": "req-a1b2c3d4e5",
+    "ngo_id": "usr-a1b2c3d4e5f6",
+    "ngo_name": "Asha Annadaan Foundation",
+    "food_category": "COOKED_MEALS",
+    "food_type": "VEG",
+    "quantity_needed": 30.0,
+    "unit": "kg",
+    "needed_by": "2026-12-26T13:00:00Z",
+    "notes": "Hot vegetarian meals for evening shelter dinner.",
+    "latitude": 22.528,
+    "longitude": 88.3659,
+    "status": "OPEN",
+    "created_at": "2026-12-25T16:50:00.123456Z",
+    "updated_at": "2026-12-25T16:50:00.123456Z"
+  }
+}
+```
+
+**Unverified NGO Error (when `REQUIRE_VERIFIED_NGO=true`, `403 Forbidden`):**
+```json
+{
+  "success": false,
+  "message": "Your NGO account must be verified by an admin before creating requests.",
+  "errors": [
+    "Your NGO account must be verified by an admin before creating requests."
+  ]
+}
+```
+
+---
+
+### `GET /api/requests` (Protected — `NGO` or `ADMIN`)
+- `NGO` sees **only its own** requests.
+- `ADMIN` sees **all** requests.
+- `DONOR` gets **`403 Forbidden`**.
+- Any `OPEN` request past `needed_by` is returned with `status: "EXPIRED"`.
+
+**Optional Query Parameters:**
+- `status` — `OPEN`, `MATCHED`, `FULFILLED`, `CANCELLED`, `EXPIRED`
+- `category` — `COOKED_MEALS`, `PRODUCE`, `BAKERY`, `DAIRY`, `PACKAGED`, `OTHER`
+- `food_type` — `VEG`, `NON_VEG` (accepts `"non-veg"`)
+- `min_quantity` — minimum `quantity_needed` (`>= 0`)
+- `needed_within_hours` — only `OPEN` requests needed within this many hours
+- `search` — case-insensitive match on `notes` and `ngo_name`
+
+---
+
+### `PUT /api/requests/{request_id}` (Protected — owner `NGO` only)
+Partial update of editable fields (`food_category`, `food_type`, `quantity_needed`, `unit`, `needed_by`, `notes`, `latitude`, `longitude`). `extra="forbid"`.
+- Non-owner / `DONOR` → `403 Forbidden`
+- Missing ID → `404 Not Found`
+- Editable **only while `OPEN` (and not `EXPIRED`)** → `409 Conflict` otherwise
+
+---
+
+### `PATCH /api/requests/{request_id}/cancel` (Protected — owner `NGO` only)
+Sets status to `CANCELLED`.
+- Allowed when `OPEN` or `MATCHED`.
+- Blocked with `409 Conflict` when `FULFILLED`, already `CANCELLED`, or `EXPIRED`.
+- Non-owner → `403 Forbidden`; missing ID → `404 Not Found`.
+
+---
+
+### Phase 4 Field-Name & Team Notes
+
+| API Field | Frontend Status / Mapping Note | Database (`requests` table to add) |
+|---|---|---|
+| `id` | New request ID (e.g. `req-...`) | `id` (PK) |
+| `ngo_id` | From logged-in NGO token | `ngo_id` (FK → `users.id`) |
+| `ngo_name` | From NGO profile (`organization_name` or `name`) | *(joined from `users`/profile)* |
+| `food_category` | Use Phase 3 category label map (`COOKED_MEALS`, etc.) | `food_category` |
+| `food_type` | `VEG` / `NON_VEG` (accepts `non-veg`) | `food_type` |
+| `quantity_needed` | Positive number (separate from `unit`) | `quantity_needed` `decimal(10,2)` |
+| `unit` | `kg`, `meals`, `packets`, `boxes`, `liters` (`litres` alias) | `unit` |
+| `needed_by` | UTC ISO-8601 (`Z`); naive = IST `UTC+5:30` | `needed_by` `datetime` |
+| `notes` | Optional text (max 500 chars) | `notes` `varchar(500) NULL` |
+| `latitude` | Optional (falls back to NGO profile) | `latitude` `decimal(9,6) NULL` |
+| `longitude` | Optional (falls back to NGO profile) | `longitude` `decimal(9,6) NULL` |
+| `status` | `OPEN`, `MATCHED`, `FULFILLED`, `CANCELLED`, `EXPIRED` | `status` |
+| `created_at` / `updated_at` | UTC ISO-8601 (`Z`) | `created_at`, `updated_at` |
+
+**What the frontend teammate must add/change for Phase 4:**
+1. There is **no** request-creation form in `frontend/` yet — add one (page or modal) with fields: `food_category`, `food_type`, `quantity_needed`, `unit`, `needed_by`, `notes`, and optional `latitude`/`longitude`.
+2. Keep the existing `NGORequests.jsx` claim cards (`donationId`, `donorName`, `pending`/`approved`/`rejected`) mapped to **Phase 5 matches**, NOT Phase 4 `/api/requests`.

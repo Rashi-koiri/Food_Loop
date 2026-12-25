@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Sample data seeding (Phase 3): disabled by default so tests stay empty
     seed_sample_data: bool = False
 
+    # NGO verification guard (Phase 4): false until Phase 8 admin verify is wired up
+    require_verified_ngo: bool = False
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Return CORS origins as a cleaned list of URLs."""

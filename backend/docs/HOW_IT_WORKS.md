@@ -354,7 +354,38 @@ See [API_DOCS.md](./API_DOCS.md) for complete Phase 3 JSON examples, field-name 
 
 ## Phase 4 - NGO Requests
 
-_Not started yet._
+### Purpose
+Let **NGOs** post, view, edit, and cancel **open food-need requests** (for example: *"we need 30 kg of veg cooked meals by 6:30 PM"*), which **Phase 5** will match against donor donations. Also lets **ADMINs** view all requests, and adds the `REQUIRE_VERIFIED_NGO` safety toggle.
+
+### Files Created / Updated
+- `backend/app/schemas/request.py` — `RequestStatus`, `NgoRequestCreate`, `NgoRequestUpdate`, `NgoRequestInDB`, `NgoRequestResponse` (reusing Phase 3 enums and IST → UTC `Z` conversion).
+- `backend/app/repositories/request_repository.py` — `RequestRepository` interface and thread-safe `InMemoryRequestRepository`.
+- `backend/app/services/request_service.py` — `RequestService` enforcing `REQUIRE_VERIFIED_NGO`, location fallback, `EXPIRED` virtual status, ownership checks, edit/cancel locks, and query filters.
+- `backend/app/routers/requests.py` — `POST /api/requests`, `GET /api/requests`, `PUT /api/requests/{request_id}`, `PATCH /api/requests/{request_id}/cancel`.
+- `backend/app/core/config.py` & `backend/.env.example` — added `REQUIRE_VERIFIED_NGO=false`.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired request repository, service, and router.
+- `backend/tests/test_requests.py` — 7 test suites covering roles, validation, IST→UTC, location fallback, ownership, edit/cancel locks, `EXPIRED`, filters, and both `REQUIRE_VERIFIED_NGO=false` and `REQUIRE_VERIFIED_NGO=true`.
+- `backend/docs/API_DOCS.md` — added all Phase 4 endpoints, field-name mapping notes, frontend/DB notes, and the `REQUIRE_VERIFIED_NGO` note.
+
+### Key Rules Explained Simply
+- **Location fallback:** if the NGO sends `latitude` + `longitude` on the request, we use those. Otherwise, we copy them from the NGO's profile. If neither has coordinates, we save `null` / `null` (allowed).
+- **Unverified NGO guard (`REQUIRE_VERIFIED_NGO`):** defaults to `false` for easy testing until Phase 8 builds admin verification. When set to `true`, unverified NGOs (`verified: false`) get `403 "Your NGO account must be verified by an admin before creating requests."`
+- **Edit & Cancel locks:**
+  - `PUT /api/requests/{id}`: owner NGO only, **`OPEN` only** (blocked with `409` if `MATCHED`, `FULFILLED`, `CANCELLED`, or `EXPIRED`).
+  - `PATCH /api/requests/{id}/cancel`: owner NGO only, allowed when `OPEN` or `MATCHED` (blocked with `409` if `FULFILLED`, already `CANCELLED`, or `EXPIRED`).
+- **Visibility:** `NGO` sees **only own** requests; `ADMIN` sees **all** requests; `DONOR` gets `403`.
+
+### Request Flow (`POST /api/requests`)
+```text
+NGO (with Bearer token)
+   → Router (checks token & NGO role)
+      → Schema (checks enums, quantity > 0, lat/lng pair, converts IST -> UTC)
+         → Service (checks REQUIRE_VERIFIED_NGO, checks needed_by in future, applies location fallback)
+            → Repository (saves request in memory with status OPEN)
+               → Standard JSON response ({success: true, message, data}, 201)
+```
+
+See [API_DOCS.md](./API_DOCS.md) for full JSON examples, field notes, and the DB/frontend notes.
 
 ## Phase 5 - Rule-Based Matching and Match Management
 

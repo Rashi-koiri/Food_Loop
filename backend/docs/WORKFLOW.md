@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 3 - Donations (done)
+CURRENT PHASE: PHASE 4 - NGO requests (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -287,11 +287,63 @@ PHASE 4 - NGO requests
  - ADD the missing endpoints: PUT /api/requests/{id} and
    PATCH /api/requests/{id}/cancel, owner only.
  - Tests: role checks, validation, ownership.
+ FRONTEND CONTRACT (decided after reading frontend and database/):
+ - Purpose: Phase 4 requests are open NGO food-need requests used
+   for Phase 5 rule-based matching.
+ - Request body fields (snake_case, reusing Phase 3 enums):
+   food_category (required: COOKED_MEALS, PRODUCE, BAKERY, DAIRY,
+   PACKAGED, OTHER; case-insensitive), food_type (required: VEG,
+   NON_VEG; accepts "non-veg"), quantity_needed (required float >
+   0), unit (required: kg, meals, packets, boxes, liters; accepts
+   "litres" alias), needed_by (required ISO datetime, must be in
+   the future), notes (optional, max 500 chars), latitude (optional
+   -90..90), longitude (optional -180..180; lat & lng must be sent
+   together).
+ - Auto/read-only response fields: id, ngo_id, ngo_name, status,
+   created_at, updated_at.
+ - Location rule: use request latitude/longitude if provided;
+   otherwise copy the NGO user's profile latitude/longitude; if
+   neither exists, store null/null (allowed).
+ - Statuses: OPEN, MATCHED, FULFILLED, CANCELLED, EXPIRED (an OPEN
+   request past needed_by is shown as EXPIRED).
+ - Permissions & rules: POST (NGO only); GET (NGO sees own, ADMIN
+   sees all, DONOR gets 403); PUT /api/requests/{id} (owner NGO
+   only, partial updates allowed, extra="forbid", editable only
+   while OPEN and not EXPIRED -> 409 otherwise); PATCH
+   /api/requests/{id}/cancel (owner NGO only, allowed when OPEN or
+   MATCHED, blocked with 409 when FULFILLED, CANCELLED, or EXPIRED).
+ - Timezone rule: same as Phase 3 (naive datetimes = IST UTC+5:30;
+   always store and return UTC ISO-8601 ending in Z).
+ - Filters on GET /api/requests: status, category, food_type,
+   min_quantity, needed_within_hours, search (notes & ngo_name).
+ - Unverified NGO setting: add REQUIRE_VERIFIED_NGO=false in
+   .env.example / config. When false (default until Phase 8), allow
+   unverified NGOs to create requests. When true, an NGO with
+   verified=false gets 403 "Your NGO account must be verified by an
+   admin before creating requests." Document in API_DOCS.md that
+   this setting will be switched to true after Phase 8.
+ - Frontend notes for docs/API_DOCS.md:
+   1. Frontend has NO request-creation form yet; teammate must add
+      one with fields: food_category, food_type, quantity_needed,
+      unit, needed_by, notes, optional latitude/longitude.
+   2. Existing NGORequests.jsx claim cards (donationId, donorName,
+      pending/approved/rejected) map to Phase 5 matches, NOT Phase
+      4 requests.
+   3. Include a field-name mapping notes section in API_DOCS.md.
+ - Database teammate note: add a requests table with columns: id,
+   ngo_id (FK -> users.id), food_category, food_type,
+   quantity_needed decimal(10,2), unit (kg, meals, packets, boxes,
+   liters), needed_by datetime, notes varchar(500) NULL, latitude
+   decimal(9,6) NULL, longitude decimal(9,6) NULL, status (OPEN,
+   MATCHED, FULFILLED, CANCELLED, EXPIRED), created_at, updated_at.
  Checklist:
- - [ ] POST /api/requests (NGO only): category, food type, quantity needed, needed-by time, notes
- - [ ] GET /api/requests (NGO sees own, ADMIN sees all)
- - [ ] PUT /api/requests/{id} and PATCH /api/requests/{id}/cancel (owner only)
- - [ ] Tests: role checks, validation, ownership
+ - [x] POST /api/requests (NGO only): category, food type, quantity needed, needed-by time, notes
+ - [x] GET /api/requests (NGO sees own, ADMIN sees all)
+ - [x] PUT /api/requests/{id} and PATCH /api/requests/{id}/cancel (owner only)
+ - [x] Tests: role checks, validation, ownership
+ - [x] REQUIRE_VERIFIED_NGO setting (default false in .env.example / config; blocks unverified NGO with 403 when true)
+ - [x] Tests for both REQUIRE_VERIFIED_NGO=false and REQUIRE_VERIFIED_NGO=true
+ - [x] Update docs/API_DOCS.md with Phase 4 endpoints, field-name mapping notes, frontend/DB notes, and REQUIRE_VERIFIED_NGO note
 
 PHASE 5 - Rule-based matching and match management
  - services/matching_service.py, kept separate. Score each
