@@ -1,6 +1,7 @@
 """FastAPI dependencies for repositories, services, auth, and role checks."""
 
 from collections.abc import Callable
+from threading import RLock
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,11 +10,13 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.core.security import decode_access_token
 from app.repositories.donation_repository import DonationRepository, InMemoryDonationRepository
+from app.repositories.match_repository import InMemoryMatchRepository, MatchRepository
 from app.repositories.request_repository import InMemoryRequestRepository, RequestRepository
 from app.repositories.user_repository import InMemoryUserRepository, UserRepository
 from app.schemas.auth import UserResponse, UserRole
 from app.services.auth_service import AuthService, to_user_response
 from app.services.donation_service import DonationService
+from app.services.matching_service import MatchingService
 from app.services.prediction_service import PlaceholderPredictionService, PredictionService
 from app.services.request_service import RequestService
 from app.services.user_service import UserService
@@ -22,6 +25,8 @@ from app.services.user_service import UserService
 _user_repository = InMemoryUserRepository()
 _donation_repository = InMemoryDonationRepository()
 _request_repository = InMemoryRequestRepository()
+_match_repository = InMemoryMatchRepository()
+_match_accept_lock = RLock()
 
 # Enables the "Authorize" button in Swagger UI (/docs) using Bearer tokens.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -40,6 +45,11 @@ def get_donation_repository() -> DonationRepository:
 def get_request_repository() -> RequestRepository:
     """Provide the active RequestRepository implementation."""
     return _request_repository
+
+
+def get_match_repository() -> MatchRepository:
+    """Provide the active MatchRepository implementation."""
+    return _match_repository
 
 
 def get_auth_service(
@@ -76,6 +86,24 @@ def get_request_service(
 def get_prediction_service() -> PredictionService:
     """Provide the ML prediction interface (currently placeholder returning 501)."""
     return PlaceholderPredictionService()
+
+
+def get_matching_service(
+    match_repo: MatchRepository = Depends(get_match_repository),
+    donation_repo: DonationRepository = Depends(get_donation_repository),
+    request_repo: RequestRepository = Depends(get_request_repository),
+    prediction_service: PredictionService = Depends(get_prediction_service),
+    app_settings: Settings = Depends(get_settings),
+) -> MatchingService:
+    """Provide a MatchingService wired to repositories, PredictionService, and shared lock."""
+    return MatchingService(
+        match_repo=match_repo,
+        donation_repo=donation_repo,
+        request_repo=request_repo,
+        prediction_service=prediction_service,
+        app_settings=app_settings,
+        accept_lock=_match_accept_lock,
+    )
 
 
 def get_current_user(

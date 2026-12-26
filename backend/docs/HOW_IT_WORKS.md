@@ -389,7 +389,39 @@ See [API_DOCS.md](./API_DOCS.md) for full JSON examples, field notes, and the DB
 
 ## Phase 5 - Rule-Based Matching and Match Management
 
-_Not started yet._
+### Purpose
+Score donor donations against NGO food-need requests using transparent **rule-based weights** (NOT AI or ML), blend in ML urgency strictly via `PredictionService` (falling back cleanly to `rule_score` while the placeholder returns "not available yet"), and let NGOs safely accept, reject, or directly claim donations without double-booking.
+
+### Files Created / Updated
+- `backend/app/schemas/match.py` — `MatchStatus`, `MatchInDB`, `MatchResponse` with `rule_score`, `ml_urgency`, `ml_probability`, `ml_probabilities`, `ml_available`, `final_score`, `reasons`, `distance_km`, and UTC `Z` timestamps.
+- `backend/app/repositories/match_repository.py` — `MatchRepository` interface (`find_by_pair`, `list_by_donation`, `list_by_ngo`, `list_by_donor`) + thread-safe `InMemoryMatchRepository`.
+- `backend/app/services/matching_service.py` — top-level rule weights, `FINAL_RULE_WEIGHT = 0.75` / `FINAL_ML_WEIGHT = 0.25`, `PredictionService` call with strict null fallback, no-duplicate upsert on `recommended`, shared `RLock` protecting concurrent accepts/claims.
+- `backend/app/routers/matches.py` — `GET /api/matches/recommended`, `POST /api/matches/claim/{donation_id}`, `PATCH /api/matches/{match_id}/accept`, `PATCH /api/matches/{match_id}/reject`.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired match repository, shared lock, matching service, and router.
+- `backend/tests/test_matching.py` — 6 test suites including mocked `PredictionService` (both label returned & unavailable fallback), missing coordinates, no-duplicate upsert, permissions, expiry, direct claim, and multi-threaded concurrent accepts (`[200, 409]`).
+- `backend/docs/ML_INTEGRATION.md` — exact guide for the ML teammate to plug in the trained urgency model later.
+- `backend/docs/API_DOCS.md` — Phase 5 endpoints, JSON examples, and frontend/DB notes.
+
+### Key Rules Explained Simply
+- **No duplicates:** calling `GET /api/matches/recommended` twice updates the existing `PENDING` match for the same `(donation_id, request_id)` pair instead of creating duplicates.
+- **Donation status stays clean:** donations **stay `LISTED`** while matches are `PENDING` and when rejected; they become **`ACCEPTED`** only when an NGO accepts (or directly claims).
+- **Two NGOs accepting at the same time:** a shared `threading.RLock()` makes the check-and-update atomic so **exactly one gets `200 OK`** and the other gets **`409 Conflict`**.
+- **Missing coordinates:** `distance_km` is `null`, distance gets neutral half-points (`7.5 / 15`), and ML is skipped cleanly (never invents `0.0` km).
+- **Placeholder ML fallback:** until the ML teammate implements `PredictionService`, `ml_available` is `false`, ML fields are `null`, and `final_score == rule_score`.
+
+### Request Flow (`GET /api/matches/recommended`)
+```text
+NGO or Donor (with Bearer token)
+   → Router (checks token & NGO/DONOR role)
+      → MatchingService (loads LISTED donations + OPEN requests)
+         → Rule-based scoring (category, veg/non-veg, quantity, distance, deadline, notes)
+         → Calls PredictionService.predict_urgency(...) (or falls back to rule_score only)
+         → Upserts PENDING matches (no duplicates; donations stay LISTED)
+            → Sorts by final_score descending
+               → Standard JSON response ({success: true, message, data}, 200)
+```
+
+See [API_DOCS.md](./API_DOCS.md) and [ML_INTEGRATION.md](./ML_INTEGRATION.md) for full details.
 
 ## Phase 6 - Donation Tracking
 

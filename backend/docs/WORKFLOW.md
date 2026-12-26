@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 4 - NGO requests (done)
+CURRENT PHASE: PHASE 5 - Rule-based matching and match management (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -360,12 +360,80 @@ PHASE 5 - Rule-based matching and match management
    donation returns to LISTED (ask me to confirm this rule).
  - Tests: scoring examples, ranking order, duplicate acceptance,
    expired donation, permissions.
+ FRONTEND CONTRACT (decided after reading frontend, database/, ml/):
+ - Stored matches: GET /api/matches/recommended scores eligible
+   active pairs (LISTED/MATCHED non-expired donations <-> OPEN
+   non-expired requests) and stores PENDING match records in
+   MatchRepository. Repeated calls UPDATE the existing PENDING
+   match for the same (donation_id, request_id) pair — never
+   create duplicates.
+ - Direct claim endpoint: POST /api/matches/claim/{donation_id}
+   (NGO only) lets an NGO claim an available donation without a
+   Phase 4 request (creates a match with request_id=null and
+   accepts it atomically). Supports the frontend's existing Claim
+   button.
+ - Match object fields (snake_case, UTC Z timestamps): id,
+   donation_id, request_id (nullable), ngo_id, donor_id,
+   rule_score, ml_urgency (high/medium/low or null),
+   ml_probability (0-1 or null), ml_probabilities (dict or null),
+   ml_available (bool), final_score, reasons (list naming source:
+   "Rule-based: ..." vs "ML-predicted urgency: ..."), distance_km
+   (nullable), status, created_at, updated_at.
+ - Match statuses: PENDING, ACCEPTED, REJECTED, CANCELLED, EXPIRED.
+ - Scoring weights (constants at top of matching_service.py):
+   Rule-based (rule_score 0-100): WEIGHT_CATEGORY=25,
+   WEIGHT_FOOD_TYPE=20, WEIGHT_QUANTITY=20, WEIGHT_DISTANCE=15,
+   WEIGHT_DEADLINE=10, WEIGHT_REQUIREMENTS=10.
+   Combined blend (final_score 0-100): FINAL_RULE_WEIGHT=0.75,
+   FINAL_ML_WEIGHT=0.25, ML_URGENCY_POINTS={high:100, medium:60,
+   low:20}.
+ - ML integration boundary (Rule 9 unchanged): matching_service.py
+   calls PredictionService.predict_urgency with the 5 inputs
+   (food_category lowercased, quantity, hours_until_expiry,
+   distance_km, pickup_hour). Do NOT import ml/, do NOT load any
+   model file, do NOT write an adapter, do NOT install packages,
+   and do NOT touch requirements.txt. While the placeholder
+   returns "not available yet", set ml_urgency/ml_probability/
+   ml_probabilities to null, ml_available=false, explain in
+   reasons, and set final_score=rule_score. Never invent a
+   prediction. Document exact steps for the ML teammate in
+   docs/ML_INTEGRATION.md.
+ - Missing coordinates: distance_km=null, award neutral half-points
+   (WEIGHT_DISTANCE / 2 = 7.5) in rule_score, skip ML (null fields,
+   ml_available=false, reason explains missing distance_km).
+ - Donation & request status rules:
+   - Donation stays LISTED while its matches are PENDING, becomes
+     ACCEPTED only when a match is accepted (or directly claimed),
+     and stays LISTED on reject.
+   - On accept (PATCH /api/matches/{id}/accept or direct claim):
+     match -> ACCEPTED, donation -> ACCEPTED, linked request (if
+     any) -> MATCHED, competing PENDING matches for that donation
+     -> REJECTED. Guard the check-and-update with a shared
+     threading.RLock() so simultaneous accepts return one 200 and
+     one 409.
+   - On reject (PATCH /api/matches/{id}/reject): match -> REJECTED;
+     donation stays LISTED (no change); linked request returns to
+     OPEN (if MATCHED).
+ - Unverified NGOs: reuse REQUIRE_VERIFIED_NGO from Phase 4 for
+   both accept and direct claim (403 when true and verified=false).
+ - Tests must mock PredictionService (one case returning a label,
+   one case unavailable/fallback), plus concurrent accepts, duplicate
+   acceptance, expired donation, missing coords, and permissions.
+ - Frontend & DB notes for docs/API_DOCS.md: wire Claim button to
+   POST /api/matches/claim/{donation_id}; map NGORequests.jsx claim
+   cards to matches; display rule_score vs ml_urgency/final_score;
+   DB teammate upgrades claims -> matches table (drop UNIQUE on
+   donation_id if keeping history, enforce 1 active ACCEPTED match
+   per donation).
  Checklist:
- - [ ] Separate services/matching_service.py with top-level weight constants, rule-based scoring, and readable reasons
- - [ ] GET /api/matches/recommended (recommended donations for NGOs, suitable NGOs for donors)
- - [ ] PATCH /api/matches/{id}/accept and /reject (NGO only, owner only, prevent duplicate acceptance, check availability, handle simultaneous accepts)
- - [ ] Match statuses: PENDING, ACCEPTED, REJECTED (confirm rule that reject returns donation to LISTED)
- - [ ] Tests: scoring examples, ranking order, duplicate acceptance, expired donation, permissions
+ - [x] Separate services/matching_service.py with top-level weight constants, rule-based scoring, and readable reasons
+ - [x] GET /api/matches/recommended (recommended donations for NGOs, suitable NGOs for donors)
+ - [x] PATCH /api/matches/{id}/accept and /reject (NGO only, owner only, prevent duplicate acceptance, check availability, handle simultaneous accepts)
+ - [x] Match statuses: PENDING, ACCEPTED, REJECTED (donation stays LISTED while PENDING and on reject; becomes ACCEPTED only on accept/claim)
+ - [x] Tests: scoring examples, ranking order, duplicate acceptance, expired donation, permissions
+ - [x] POST /api/matches/claim/{donation_id} direct claim and no-duplicate upsert on repeated recommended calls
+ - [x] Mocked PredictionService tests (label returned + unavailable fallback) and concurrent accept test
+ - [x] Add docs/ML_INTEGRATION.md and update docs/API_DOCS.md with Phase 5 endpoints and team notes
 
 PHASE 6 - Donation tracking
  - Status flow: LISTED -> MATCHED -> ACCEPTED -> PICKED_UP ->

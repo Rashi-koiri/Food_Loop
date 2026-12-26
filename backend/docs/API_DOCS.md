@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 4 (NGO Requests)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 5 (Rule-Based Matching & Match Management)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -783,3 +783,107 @@ Sets status to `CANCELLED`.
 **What the frontend teammate must add/change for Phase 4:**
 1. There is **no** request-creation form in `frontend/` yet — add one (page or modal) with fields: `food_category`, `food_type`, `quantity_needed`, `unit`, `needed_by`, `notes`, and optional `latitude`/`longitude`.
 2. Keep the existing `NGORequests.jsx` claim cards (`donationId`, `donorName`, `pending`/`approved`/`rejected`) mapped to **Phase 5 matches**, NOT Phase 4 `/api/requests`.
+
+---
+
+## Phase 5 — Rule-Based Matching & Match Management
+
+> **Important distinction:** Rule-based scoring (`rule_score`) is **NOT AI or ML**. ML urgency (`ml_urgency`, `ml_probability`, `ml_probabilities`) comes strictly from `PredictionService.predict_urgency(...)`. While the ML model is not integrated yet, `ml_available` is `false`, ML fields are `null`, and `final_score` equals `rule_score`. See [ML_INTEGRATION.md](./ML_INTEGRATION.md).
+
+### Scoring Weights (in `app/services/matching_service.py`)
+- **Rule-based (`rule_score`, `0–100`):**
+  - `WEIGHT_CATEGORY = 25`
+  - `WEIGHT_FOOD_TYPE = 20`
+  - `WEIGHT_QUANTITY = 20`
+  - `WEIGHT_DISTANCE = 15` (`<=2 km`: 15, `<=5`: 12, `<=10`: 8, `<=20`: 4, `>20`: 0; missing coords = neutral `7.5`)
+  - `WEIGHT_DEADLINE = 10`
+  - `WEIGHT_REQUIREMENTS = 10`
+- **Combined ranking (`final_score`, `0–100`):**
+  - `FINAL_RULE_WEIGHT = 0.75`, `FINAL_ML_WEIGHT = 0.25`
+  - `ML_URGENCY_POINTS = {"high": 100.0, "medium": 60.0, "low": 20.0}`
+  - When `ml_available` is `false`: `final_score = rule_score`.
+
+### Status Rules
+- Donations **stay `LISTED`** while matches are `PENDING` and on reject.
+- Donations become **`ACCEPTED`** only when a match is accepted (or directly claimed).
+- On accept / claim: competing `PENDING` matches for the same donation become **`REJECTED`**; linked request (if any) becomes **`MATCHED`**.
+- On reject: match becomes **`REJECTED`**; linked request returns to **`OPEN`** (if `MATCHED`).
+- Guarded with a shared `threading.RLock()` so two simultaneous accepts produce one `200` and one `409`.
+- `REQUIRE_VERIFIED_NGO` applies to both `accept` and `claim`.
+
+---
+
+### `GET /api/matches/recommended` (Protected — `NGO` or `DONOR`)
+Scores eligible active pairs (`LISTED` non-expired donations ↔ `OPEN` non-expired requests), **creates or updates** stored `PENDING` match records (never duplicates), and returns them sorted by `final_score` descending.
+- **`NGO`** gets recommended donations for its open requests.
+- **`DONOR`** gets suitable NGO matches for its `LISTED` donations.
+
+**Success Response (`200 OK` — current placeholder ML fallback):**
+```json
+{
+  "success": true,
+  "message": "Recommended matches retrieved successfully",
+  "data": [
+    {
+      "id": "mat-a1b2c3d4e5",
+      "donation_id": "don-1234567890",
+      "request_id": "req-0987654321",
+      "ngo_id": "usr-ngo-1",
+      "donor_id": "usr-donor-1",
+      "rule_score": 97.0,
+      "ml_urgency": null,
+      "ml_probability": null,
+      "ml_probabilities": null,
+      "ml_available": false,
+      "final_score": 97.0,
+      "reasons": [
+        "Rule-based: Category match (COOKED_MEALS) (+25.0)",
+        "Rule-based: Food type match (VEG) (+20.0)",
+        "Rule-based: Quantity fit (30 vs 30 kg) (+20.0)",
+        "Rule-based: Distance 0.0 km (+15.0)",
+        "Rule-based: Pickup deadline meets NGO needed_by time (+10.0)",
+        "Rule-based: NGO notes match 70% of keywords (+7.0)",
+        "ML urgency unavailable (not available yet); ranked by rule_score only."
+      ],
+      "distance_km": 0.0,
+      "status": "PENDING",
+      "created_at": "2026-12-26T13:30:00.123456Z",
+      "updated_at": "2026-12-26T13:30:00.123456Z"
+    }
+  ]
+}
+```
+
+*(When `PredictionService` is connected later, `ml_available` becomes `true`, `ml_urgency` is `"high" | "medium" | "low"`, `ml_probability` and `ml_probabilities` are filled, `final_score` blends `0.75 * rule_score + 0.25 * ML_URGENCY_POINTS[ml_urgency]`, and `reasons` includes `"ML-predicted urgency: high (84% confidence)"`.)*
+
+---
+
+### `POST /api/matches/claim/{donation_id}` (Protected — `NGO` only)
+Direct claim without a Phase 4 request (matches the frontend's existing **Claim** button). Creates a match with `request_id: null` and accepts it atomically (`201 Created`).
+- Already accepted / unavailable / expired → `409 Conflict`
+- Missing donation → `404 Not Found`
+- Unverified NGO when `REQUIRE_VERIFIED_NGO=true` → `403 Forbidden`
+
+---
+
+### `PATCH /api/matches/{match_id}/accept` (Protected — owner `NGO` only)
+Accepts a `PENDING` match atomically.
+- Non-owner / `DONOR` → `403 Forbidden`
+- Missing match → `404 Not Found`
+- Duplicate accept / expired / unavailable donation / competing accept lost race → `409 Conflict`
+
+---
+
+### `PATCH /api/matches/{match_id}/reject` (Protected — owner `NGO` only)
+Rejects a `PENDING` match. Donation **stays `LISTED`**, linked request returns to `OPEN` (if `MATCHED`).
+
+---
+
+### Frontend & Database Team Notes (Phase 5)
+- **Frontend:**
+  - Wire the `Claim` / `Request Donation` button (`FoodDiscovery.jsx`, `MapPage.jsx`, `NGODashboard.jsx`) to `POST /api/matches/claim/{donation_id}`.
+  - Map `NGORequests.jsx` claim cards to **matches** (`PENDING` → `pending`, `ACCEPTED` → `approved`, `REJECTED` → `rejected`).
+  - Display `final_score`, `rule_score`, `ml_urgency`, `ml_probability`, and `reasons` clearly distinguishing `"Rule-based"` vs `"ML-predicted urgency"`.
+- **Database teammate:**
+  - Upgrade `claims` → `matches` table with columns: `id`, `donation_id` (FK), `request_id` (FK, nullable), `ngo_id` (FK), `donor_id` (FK), `rule_score`, `ml_urgency`, `ml_probability`, `ml_probabilities` (JSON), `ml_available`, `final_score`, `reasons` (JSON), `distance_km`, `status`, `created_at`, `updated_at`.
+  - Drop `UNIQUE` on `donation_id` if storing rejected/expired history; enforce only **one active `ACCEPTED` match per donation** (transaction + `SELECT ... FOR UPDATE` when migrating).
