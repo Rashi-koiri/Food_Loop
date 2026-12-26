@@ -4,8 +4,11 @@ import logging
 import math
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    from app.services.tracking_service import TrackingService
 
 from app.core.exceptions import AppException, ConflictException, ForbiddenException, NotFoundException
 from app.core.security import hash_password
@@ -156,9 +159,11 @@ class DonationService:
         self,
         donation_repo: DonationRepository,
         user_repo: UserRepository,
+        tracking_service: Optional["TrackingService"] = None,
     ) -> None:
         self._donation_repo = donation_repo
         self._user_repo = user_repo
+        self._tracking_service = tracking_service
 
     def create_donation(
         self,
@@ -443,6 +448,10 @@ class DonationService:
         saved = self._donation_repo.update(donation_id, updated)
         if saved is None:
             raise NotFoundException("Donation not found.")
+        if existing.status == DonationStatus.ACCEPTED and self._tracking_service is not None:
+            self._tracking_service.cancel_accepted_match_by_donor(
+                existing.id, current_user, now=current_time
+            )
         return to_donation_response(saved, now=current_time)
 
     def _ensure_sample_donor(

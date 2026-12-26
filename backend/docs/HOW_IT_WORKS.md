@@ -425,7 +425,34 @@ See [API_DOCS.md](./API_DOCS.md) and [ML_INTEGRATION.md](./ML_INTEGRATION.md) fo
 
 ## Phase 6 - Donation Tracking
 
-_Not started yet._
+### Purpose
+Track accepted matches step by step from pickup to completion (`ACCEPTED → PICKED_UP → IN_TRANSIT → DELIVERED → COMPLETED`, plus `CANCELLED` at `ACCEPTED`), recording a full timestamped history with who made each change.
+
+### Files Created / Updated
+- `backend/app/schemas/tracking.py` — `TrackingStatus`, `TrackingUpdateRequest`, `TrackingHistoryEntry`, `TrackingResponse` (UTC `Z` timestamps).
+- `backend/app/repositories/tracking_repository.py` — `TrackingRepository` interface + thread-safe `InMemoryTrackingRepository` (`list_by_match`).
+- `backend/app/services/tracking_service.py` — single `ALLOWED_TRANSITIONS` table enforcing every valid move and role permission, plus `record_initial_accepted` and `cancel_accepted_match_by_donor`.
+- `backend/app/routers/tracking.py` — `GET /api/tracking/{match_id}` and `POST /api/tracking/{match_id}`.
+- `backend/app/services/matching_service.py` — records the initial `ACCEPTED` history entry on accept/claim.
+- `backend/app/services/donation_service.py` — syncs match, request, and tracking history when a donor cancels an `ACCEPTED` donation via Phase 3 `PATCH /api/donations/{id}/cancel`.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired tracking repo, service, shared lock, and router.
+- `backend/tests/test_tracking.py` — 18 tests covering full valid lifecycle, every invalid jump & backwards move, terminal states, non-trackable matches, permissions, NGO vs donor cancel at `ACCEPTED`, and Phase 3 cancel blocked after `PICKED_UP`.
+
+### Flowchart (`POST /api/tracking/{match_id}`)
+```text
+NGO, Donor, or Admin (with Bearer token)
+   → Router (checks token, reads match_id & body)
+      → Schema (checks status enum & optional note)
+         → TrackingService (acquires shared lock)
+            → Checks participant / ADMIN (403) & trackable match (409)
+            → Checks ALLOWED_TRANSITIONS table (409 on jump/backwards/terminal)
+            → Checks role allowed for this step (403)
+            → Updates donation status (+ request FULFILLED on COMPLETED, or NGO vs Donor cancel rule)
+            → Appends history entry (from, to, actor, note, UTC timestamp)
+               → Standard JSON response ({success: true, message, data}, 200)
+```
+
+See [API_DOCS.md](./API_DOCS.md) for the transition table, JSON examples, `pickup_scheduled → ACCEPTED` note, and DB `tracking_history` table schema.
 
 ## Phase 7 - Notifications
 

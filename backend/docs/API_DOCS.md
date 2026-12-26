@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 5 (Rule-Based Matching & Match Management)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 6 (Donation Tracking)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -887,3 +887,102 @@ Rejects a `PENDING` match. Donation **stays `LISTED`**, linked request returns t
 - **Database teammate:**
   - Upgrade `claims` → `matches` table with columns: `id`, `donation_id` (FK), `request_id` (FK, nullable), `ngo_id` (FK), `donor_id` (FK), `rule_score`, `ml_urgency`, `ml_probability`, `ml_probabilities` (JSON), `ml_available`, `final_score`, `reasons` (JSON), `distance_km`, `status`, `created_at`, `updated_at`.
   - Drop `UNIQUE` on `donation_id` if storing rejected/expired history; enforce only **one active `ACCEPTED` match per donation** (transaction + `SELECT ... FOR UPDATE` when migrating).
+
+---
+
+## Phase 6 — Donation Tracking
+
+Tracking is keyed by **`match_id`** (not `donation_id`). An initial `ACCEPTED` history entry is automatically created whenever a match is accepted (`PATCH /api/matches/{id}/accept`) or directly claimed (`POST /api/matches/claim/{donation_id}`).
+
+### Single Transitions & Permissions Table
+| From Status | Allowed To Status | Who May Do It (participant only, or `ADMIN`) |
+|---|---|---|
+| `ACCEPTED` | `PICKED_UP` | Owner `NGO` or `ADMIN` |
+| `ACCEPTED` | `CANCELLED` | Owner `NGO`, owner `DONOR`, or `ADMIN` |
+| `PICKED_UP` | `IN_TRANSIT` | Owner `NGO` or `ADMIN` |
+| `IN_TRANSIT` | `DELIVERED` | Owner `NGO` or `ADMIN` |
+| `DELIVERED` | `COMPLETED` | Owner `NGO`, owner `DONOR`, or `ADMIN` |
+| `COMPLETED` / `CANCELLED` | *(terminal — none)* | Nobody (`409`) |
+| `PENDING` / `REJECTED` / `EXPIRED` | *(not trackable)* | Nobody (`409`) |
+
+- Invalid jumps, backwards moves, and updates on terminal/non-trackable matches return **`409 Conflict`**.
+- Unknown status values return **`422 Unprocessable Entity`**.
+- Wrong role or non-participant returns **`403 Forbidden`**.
+
+### Status Ownership & Cancel Rules at `ACCEPTED`
+- **`match.status`** stays `ACCEPTED` during delivery (becomes `CANCELLED` only on cancel).
+- **`donation.status`** and tracking **`current_status`** advance through `PICKED_UP → IN_TRANSIT → DELIVERED → COMPLETED`.
+- Linked request (if any) becomes **`FULFILLED`** when tracking reaches `COMPLETED`.
+- **NGO cancels at `ACCEPTED`:** match → `CANCELLED`, linked request → `OPEN` (if `MATCHED`), **donation → returns to `LISTED`** (another NGO can take it!).
+- **Donor cancels at `ACCEPTED`** (via `POST /api/tracking/{match_id}` **or** Phase 3 `PATCH /api/donations/{id}/cancel`): match → `CANCELLED`, linked request → `OPEN` (if `MATCHED`), **donation → `CANCELLED`**.
+- **Admin cancels at `ACCEPTED`:** match → `CANCELLED`, linked request → `OPEN` (if `MATCHED`), **donation → `CANCELLED`**.
+- Phase 3 cancel rules remain enforced (**blocked with `409` after `PICKED_UP`**).
+
+---
+
+### `GET /api/tracking/{match_id}` (Protected — owner `NGO`, owner `DONOR`, or `ADMIN`)
+Returns current tracking status, donation status, allowed next statuses, and full chronological history.
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Tracking details retrieved successfully",
+  "data": {
+    "match_id": "mat-a1b2c3d4e5",
+    "donation_id": "don-1234567890",
+    "request_id": "req-0987654321",
+    "current_status": "PICKED_UP",
+    "donation_status": "PICKED_UP",
+    "allowed_next_statuses": ["IN_TRANSIT"],
+    "history": [
+      {
+        "id": "trk-1111111111",
+        "match_id": "mat-a1b2c3d4e5",
+        "from_status": null,
+        "to_status": "ACCEPTED",
+        "changed_by_id": "usr-ngo-1",
+        "changed_by_role": "NGO",
+        "changed_by_name": "Asha Annadaan Foundation",
+        "note": "Match accepted",
+        "timestamp": "2026-12-26T19:50:00.123456Z"
+      },
+      {
+        "id": "trk-2222222222",
+        "match_id": "mat-a1b2c3d4e5",
+        "from_status": "ACCEPTED",
+        "to_status": "PICKED_UP",
+        "changed_by_id": "usr-ngo-1",
+        "changed_by_role": "NGO",
+        "changed_by_name": "Asha Annadaan Foundation",
+        "note": "Collected in insulated boxes",
+        "timestamp": "2026-12-26T19:55:00.123456Z"
+      }
+    ]
+  }
+}
+```
+
+---
+
+### `POST /api/tracking/{match_id}` (Protected — role per transitions table)
+Advances the delivery status and appends a new history entry.
+
+**Request Body (`extra="forbid"`):**
+```json
+{
+  "status": "PICKED_UP",
+  "note": "Collected in insulated boxes"
+}
+```
+
+---
+
+### Frontend & Database Team Notes (Phase 6)
+- **Frontend:**
+  - The frontend's **`pickup_scheduled`** step maps to **`ACCEPTED`**.
+  - Add **`IN_TRANSIT`** (`"Start Transit"`) and **`DELIVERED`** (`"Mark Delivered"`) steps/buttons in `ActivePickups.jsx`, `DonationTimeline.jsx`, and `StatusBadge.jsx`.
+  - Pass **`match_id`** (not `donation_id`) to `GET`/`POST /api/tracking/{match_id}`.
+- **Database teammate:**
+  - Add a **`tracking_history`** table replacing the flat timestamp columns on `claims`:
+    `id` (PK), `match_id` (FK → `matches.id`), `from_status` (`varchar(30) NULL`), `to_status` (`varchar(30)`), `changed_by_id` (FK → `users.id`), `changed_by_role` (`DONOR`/`NGO`/`ADMIN`), `changed_by_name` (`varchar(120)`), `note` (`varchar(500) NULL`), `timestamp` (`datetime`).

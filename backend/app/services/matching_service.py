@@ -24,6 +24,7 @@ from app.schemas.request import NgoRequestInDB, RequestStatus
 from app.services.donation_service import get_effective_status, haversine_distance_km
 from app.services.prediction_service import PredictionService
 from app.services.request_service import get_effective_request_status
+from app.services.tracking_service import TrackingService
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class MatchingService:
         prediction_service: PredictionService,
         app_settings: Settings,
         accept_lock: Optional[RLock] = None,
+        tracking_service: Optional[TrackingService] = None,
     ) -> None:
         self._match_repo = match_repo
         self._donation_repo = donation_repo
@@ -88,6 +90,7 @@ class MatchingService:
         self._prediction_service = prediction_service
         self._settings = app_settings
         self._accept_lock = accept_lock if accept_lock is not None else _DEFAULT_ACCEPT_LOCK
+        self._tracking_service = tracking_service
 
     def _evaluate_ml_urgency(
         self,
@@ -481,6 +484,10 @@ class MatchingService:
             )
             self._reject_competing_matches(donation.id, match.id, current_time)
             assert accepted is not None
+            if self._tracking_service is not None:
+                self._tracking_service.record_initial_accepted(
+                    accepted, current_user, note="Match accepted", now=current_time
+                )
             return to_match_response(accepted)
 
     def claim_donation(
@@ -565,6 +572,10 @@ class MatchingService:
                 ),
             )
             self._reject_competing_matches(donation.id, saved.id, current_time)
+            if self._tracking_service is not None:
+                self._tracking_service.record_initial_accepted(
+                    saved, current_user, note="Direct claim accepted", now=current_time
+                )
             return to_match_response(saved)
 
     def reject_match(

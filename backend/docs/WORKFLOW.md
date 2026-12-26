@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 5 - Rule-based matching and match management (done)
+CURRENT PHASE: PHASE 6 - Donation tracking (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -446,11 +446,56 @@ PHASE 6 - Donation tracking
    timestamps and who changed it. Define who may do each step
    (for example the NGO marks PICKED_UP) and show me the table.
  - Tests: every valid transition, invalid transitions, permissions.
+ FRONTEND CONTRACT (decided after reading frontend and database/):
+ - Single transitions table in app/services/tracking_service.py:
+   - ACCEPTED -> PICKED_UP: owner NGO or ADMIN
+   - ACCEPTED -> CANCELLED: owner NGO, owner DONOR, or ADMIN
+   - PICKED_UP -> IN_TRANSIT: owner NGO or ADMIN
+   - IN_TRANSIT -> DELIVERED: owner NGO or ADMIN
+   - DELIVERED -> COMPLETED: owner NGO, owner DONOR, or ADMIN
+   - COMPLETED / CANCELLED: terminal (no further changes -> 409)
+   - PENDING / REJECTED / EXPIRED matches: not trackable (-> 409)
+   Invalid jumps, backwards moves, and terminal updates return 409.
+   Unknown status values return 422. Wrong role/non-participant -> 403.
+ - Tracking keyed by match_id (initial ACCEPTED history entry is
+   recorded automatically when a match is accepted or directly claimed):
+   - POST /api/tracking/{match_id} body (extra="forbid"):
+     {status (case-insensitive), note (optional, max 500 chars)}.
+   - GET /api/tracking/{match_id} (owner NGO, owner DONOR, or ADMIN):
+     returns match_id, donation_id, request_id, current_status,
+     donation_status, allowed_next_statuses, and history list
+     (id, match_id, from_status, to_status, changed_by_id,
+     changed_by_role, changed_by_name, note, timestamp UTC Z).
+ - Status ownership across records:
+   - match.status stays ACCEPTED (or CANCELLED on cancel).
+   - donation.status and tracking current_status carry PICKED_UP,
+     IN_TRANSIT, DELIVERED, COMPLETED.
+   - Linked request (if any) becomes FULFILLED when COMPLETED.
+ - Cancel rules at ACCEPTED (both recorded in tracking history):
+   - NGO cancels at ACCEPTED: match -> CANCELLED, linked request ->
+     OPEN (if MATCHED), donation -> returns to LISTED so another
+     NGO can take it.
+   - Donor cancels at ACCEPTED (via tracking OR Phase 3 PATCH
+     /api/donations/{id}/cancel): match -> CANCELLED, linked
+     request -> OPEN (if MATCHED), donation -> CANCELLED.
+   - Admin cancels at ACCEPTED: match -> CANCELLED, linked request
+     -> OPEN (if MATCHED), donation -> CANCELLED.
+   - Phase 3 cancel rules remain enforced (blocked after PICKED_UP).
+ - Frontend & DB notes for docs/API_DOCS.md:
+   - Frontend's pickup_scheduled step maps to ACCEPTED.
+   - Frontend must add IN_TRANSIT and DELIVERED steps/buttons and
+     pass match_id (not donation_id) to /api/tracking/{match_id}.
+   - DB teammate adds tracking_history table (id, match_id,
+     from_status, to_status, changed_by_id, changed_by_role,
+     changed_by_name, note, timestamp) replacing flat timestamps
+     on claims.
  Checklist:
- - [ ] Status flow: LISTED -> MATCHED -> ACCEPTED -> PICKED_UP -> IN_TRANSIT -> DELIVERED -> COMPLETED, plus CANCELLED and REJECTED
- - [ ] Single transitions table in the service rejecting invalid jumps and backwards moves with 400 or 409
- - [ ] POST /api/tracking/{match_id} and GET /api/tracking/{match_id} with status history (timestamps and actor), plus step permission table shown for review
- - [ ] Tests: every valid transition, invalid transitions, permissions
+ - [x] Status flow: LISTED -> MATCHED -> ACCEPTED -> PICKED_UP -> IN_TRANSIT -> DELIVERED -> COMPLETED, plus CANCELLED and REJECTED
+ - [x] Single transitions table in the service rejecting invalid jumps and backwards moves with 400 or 409
+ - [x] POST /api/tracking/{match_id} and GET /api/tracking/{match_id} with status history (timestamps and actor), plus step permission table shown for review
+ - [x] Tests: every valid transition, invalid transitions, permissions
+ - [x] Tests: every invalid jump, going backwards, terminal states, NGO vs donor cancel at ACCEPTED, and Phase 3 cancel blocked after PICKED_UP
+ - [x] Update docs/API_DOCS.md with Phase 6 endpoints, pickup_scheduled -> ACCEPTED note, transition table, and DB tracking_history schema
 
 PHASE 7 - Notifications
  - A notification service called by other services (match found,
