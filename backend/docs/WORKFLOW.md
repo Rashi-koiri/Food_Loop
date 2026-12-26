@@ -503,11 +503,58 @@ PHASE 7 - Notifications
  - GET /api/notifications (own only), PATCH
    /api/notifications/{id}/read (owner only).
  - Tests: created on events, own-only access, mark as read.
+ FRONTEND CONTRACT (decided after reading frontend and database/):
+ - Notification object (snake_case, UTC Z timestamps; internal
+   dedupe_key is NOT returned): id, user_id, type, title, message,
+   donation_id (nullable), match_id (nullable), request_id
+   (nullable), is_read, created_at.
+ - Privacy rule: notification messages must NEVER contain secrets,
+   passwords, or other users' private contact details (phone/email).
+ - Notification types, triggers & recipients (NEVER notify the user
+   who performed the action):
+   - MATCH_FOUND: new PENDING match created in /api/matches/
+     recommended -> NGO only (not donor; never on refresh updates).
+   - MATCH_ACCEPTED: accept or direct claim -> DONOR only (no
+     confirmation to the NGO that clicked Accept/Claim).
+   - MATCH_REJECTED: manual reject by NGO -> DONOR only; competing
+     match auto-rejected when another NGO accepts -> competing NGO.
+   - STATUS_CHANGED: POST /api/tracking/{match_id} -> the other
+     party (NGO acted -> DONOR; DONOR acted -> NGO; ADMIN -> both).
+   - DONATION_CANCELLED: Phase 3 donor cancel on ACCEPTED donation
+     -> assigned NGO only.
+   - REQUEST_CANCELLED: Phase 4 NGO cancel on request linked to
+     active PENDING/MATCHED match -> matching DONOR(s) only.
+   - DEADLINE_NEAR: computed on GET /api/notifications with
+     DEADLINE_NEAR_HOURS=3 (no scheduler) for active LISTED/
+     ACCEPTED donations within 3h; deduplicated with internal
+     dedupe_key (deadline_near:{donation_id}:{user_id}).
+ - Endpoints:
+   - GET /api/notifications (own only, optional ?unread_only=true):
+     returns {unread_count, notifications: [...]}.
+   - PATCH /api/notifications/{id}/read (owner only; 403 non-owner,
+     404 missing).
+   - PATCH /api/notifications/read-all (extra endpoint beyond the
+     original task list, matching DashboardHeader.jsx "Mark all
+     read"): marks all own unread notifications read.
+ - Integration pattern: inject optional NotificationService=None
+   into DonationService, RequestService, MatchingService, and
+   TrackingService so earlier tests keep passing untouched.
+ - Frontend & DB notes for docs/API_DOCS.md:
+   - Map message -> detail, is_read -> !unread, use unread_count
+     for the bell indicator, wire single read & "Mark all read".
+   - Document PATCH /api/notifications/read-all as an extra
+     endpoint beyond the original task list.
+   - DB teammate adds notifications table (id, user_id, type,
+     title, message, donation_id, match_id, request_id, is_read,
+     dedupe_key UNIQUE, created_at).
  Checklist:
  - [ ] Notification service called by other services (match found, accepted, rejected, status changed, deadline near)
  - [ ] GET /api/notifications (own only)
  - [ ] PATCH /api/notifications/{id}/read (owner only)
  - [ ] Tests: created on events, own-only access, mark as read
+ - [ ] PATCH /api/notifications/read-all (extra endpoint) and DEADLINE_NEAR on-fetch check (3h, internal dedupe_key)
+ - [ ] Tests: no duplicate MATCH_FOUND, no duplicate DEADLINE_NEAR, unread_only filter, unread_count, read-all, no self-notifications, earlier tests untouched
+ - [ ] Update docs/API_DOCS.md with Phase 7 endpoints, message -> detail / is_read -> !unread mapping, read-all note, and DB notifications schema
 
 PHASE 8 - Admin
  - GET /api/admin/dashboard: platform totals and counts by status.
