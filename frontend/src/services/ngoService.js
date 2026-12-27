@@ -8,7 +8,16 @@ let requestStore = [...INITIAL_NGO_REQUESTS];
 
 export async function fetchAllUsers() {
   if (!USE_MOCK_API) {
-    return apiRequest('/admin/users');
+    const res = await apiRequest('/api/admin/users');
+    const users = (res.data || []).map((u) => ({
+      ...u,
+      role: (u.role || 'donor').toLowerCase(),
+      organizationName: u.organization_name || u.name,
+      verified: Boolean(u.is_verified),
+      status: (u.status || 'active').toLowerCase(),
+      joinedAt: u.created_at ? String(u.created_at).slice(0, 10) : '',
+    }));
+    return createApiResponse(users);
   }
   await delay(280);
   return createApiResponse([...userStore]);
@@ -16,9 +25,9 @@ export async function fetchAllUsers() {
 
 export async function verifyNgoUser(userId) {
   if (!USE_MOCK_API) {
-    return apiRequest(`/admin/ngos/${userId}/verify`, {
+    return apiRequest(`/api/admin/users/${userId}/verify`, {
       method: 'PATCH',
-      body: JSON.stringify({ verification_status: 'verified' }),
+      body: JSON.stringify({ is_verified: true }),
     });
   }
   await delay(400);
@@ -47,15 +56,15 @@ export async function toggleUserStatus(userId) {
 
 export async function fetchNgoRequests() {
   if (!USE_MOCK_API) {
-    const res = await apiRequest('/ngos/my-claims');
-    const mapped = (res.data || []).map((c) => ({
-      id: String(c.id),
-      donationId: c.donation_id,
-      foodName: `Donation #${c.donation_id}`,
-      donorName: c.ngo_name || 'Verified NGO',
-      status: c.status,
-      notes: c.notes || '',
-      requestedAt: c.claimed_at,
+    const res = await apiRequest('/api/requests');
+    const mapped = (res.data || []).map((r) => ({
+      id: String(r.id),
+      donationId: r.donation_id || null,
+      foodName: r.food_name || r.category || 'Food Request',
+      donorName: r.ngo_name || 'NGO Request',
+      status: (r.status || 'open').toLowerCase(),
+      notes: r.notes || '',
+      requestedAt: r.created_at,
     }));
     return createApiResponse(mapped);
   }
@@ -98,18 +107,12 @@ export async function updateNgoRequestStatus(requestId, status, donationId = nul
 export async function fetchNearbyNgos(referenceCoords = WEST_BENGAL_DEFAULT_CENTER) {
   const origin = isValidCoords(referenceCoords) ? referenceCoords : WEST_BENGAL_DEFAULT_CENTER;
   if (!USE_MOCK_API) {
-    const res = await apiRequest('/ngos/nearby');
-    const ngos = (res.data || [])
-      .map((ngo) => {
-        const coords =
-          ngo.lat != null && ngo.lng != null ? [Number(ngo.lat), Number(ngo.lng)] : null;
-        return {
-          ...ngo,
-          organizationName: ngo.org_name,
-          coordinates: coords,
-          distanceKm: coords ? calculateDistanceKm(origin, coords) : null,
-        };
-      })
+    const ngos = userStore
+      .filter((u) => u.role === 'ngo')
+      .map((ngo) => ({
+        ...ngo,
+        distanceKm: calculateDistanceKm(origin, ngo.coordinates),
+      }))
       .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
     return createApiResponse(ngos);
   }

@@ -359,7 +359,7 @@ export default function AIInsights() {
                   <span>Distance (km)</span>
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.1"
                     min="0.1"
                     value={mlForm.distance_km}
                     onChange={(e) => setMlForm({ ...mlForm, distance_km: e.target.value })}

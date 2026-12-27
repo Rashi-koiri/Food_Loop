@@ -3,39 +3,42 @@ import { calculateDistanceKm, isValidCoords } from '../utils/mapUtils';
 import { ApiError, apiRequest, createApiResponse, delay, USE_MOCK_API } from './api';
 
 function mapBackendDonationToUi(d, referenceCoords) {
-  const coords = [Number(d.lat), Number(d.lng)];
+  const lat = Number(d.latitude ?? d.lat ?? 22.5726);
+  const lng = Number(d.longitude ?? d.lng ?? 88.3639);
+  const coords = [lat, lng];
   const dist = isValidCoords(referenceCoords)
     ? calculateDistanceKm(referenceCoords, coords)
     : null;
   const qty = Number(d.quantity) || 1;
   const estimatedMeals = d.unit === 'meals' ? qty : Math.round(qty * 2.2);
-  const claim = d.claim || null;
+  const rawStatus = (d.status || 'LISTED').toLowerCase();
+  const uiStatus = rawStatus === 'listed' ? 'available' : rawStatus;
 
   return {
     id: d.id,
-    foodName: d.title,
-    category: d.food_category,
+    foodName: d.food_name || d.title || 'Surplus Food',
+    category: (d.category || d.food_category || 'other').toLowerCase(),
     description: d.description || '',
     quantity: qty,
-    unit: d.unit,
+    unit: d.unit || 'meals',
     estimatedMeals,
     estimatedValueINR: estimatedMeals * 60,
-    dietaryType: 'veg',
-    preparedAt: d.created_at,
-    bestBefore: d.expiry_time,
-    pickupAddress: d.pickup_address,
-    area: d.pickup_address,
+    dietaryType: (d.food_type || 'VEG').toLowerCase(),
+    preparedAt: d.prepared_at || d.created_at,
+    bestBefore: d.pickup_deadline || d.expiry_time,
+    pickupAddress: d.pickup_address || '',
+    area: d.pickup_address || '',
     coordinates: coords,
-    distanceKm: dist ?? 2.5,
+    distanceKm: d.distance_km ?? dist ?? 2.5,
     donorId: d.donor_id,
     donorName: d.donor_name || 'Partner Donor',
-    status: d.status === 'in_transit' ? 'picked_up' : d.status,
-    urgencyLevel: d.urgency_level || null,
-    urgencyProbabilities: d.urgency_probabilities || null,
-    claimedBy: claim
+    status: uiStatus,
+    urgencyLevel: d.urgency_level ? d.urgency_level.toLowerCase() : null,
+    urgencyScore: d.urgency_score ?? null,
+    claimedBy: d.matched_ngo_id
       ? {
-          id: claim.ngo_id,
-          name: claim.ngo_name || 'Verified NGO',
+          id: d.matched_ngo_id,
+          name: d.matched_ngo_name || 'Verified NGO',
           pickupWindow: 'Scheduled pickup',
         }
       : null,
@@ -53,30 +56,30 @@ function mapBackendDonationToUi(d, referenceCoords) {
       {
         step: 'claimed',
         label: 'NGO claimed donation',
-        completed: Boolean(claim?.claimed_at),
-        time: claim?.claimed_at || null,
-        note: claim ? `Claimed by ${claim.ngo_name || 'NGO'}` : 'Awaiting NGO request',
+        completed: uiStatus !== 'available',
+        time: null,
+        note: uiStatus !== 'available' ? 'Matched with NGO' : 'Awaiting NGO request',
       },
       {
         step: 'scheduled',
         label: 'Pickup scheduled',
-        completed: Boolean(claim?.pickup_scheduled_at || claim?.claimed_at),
-        time: claim?.pickup_scheduled_at || claim?.claimed_at || null,
-        note: claim ? 'Pickup window reserved' : 'Pending confirmation',
+        completed: ['accepted', 'picked_up', 'in_transit', 'delivered', 'completed'].includes(uiStatus),
+        time: null,
+        note: 'Pickup window',
       },
       {
         step: 'collected',
         label: 'Food collected',
-        completed: Boolean(claim?.in_transit_at || d.status === 'in_transit' || d.status === 'completed'),
-        time: claim?.in_transit_at || null,
-        note: d.status === 'in_transit' || d.status === 'completed' ? 'Food collected' : 'Pending pickup',
+        completed: ['picked_up', 'in_transit', 'delivered', 'completed'].includes(uiStatus),
+        time: null,
+        note: 'Collection status',
       },
       {
         step: 'completed',
         label: 'Donation completed',
-        completed: Boolean(claim?.completed_at || d.status === 'completed'),
-        time: claim?.completed_at || null,
-        note: d.status === 'completed' ? 'Delivered' : 'Pending delivery report',
+        completed: ['delivered', 'completed'].includes(uiStatus),
+        time: null,
+        note: 'Delivery status',
       },
     ],
   };
@@ -94,17 +97,25 @@ let donationStore = INITIAL_DONATIONS.map((item) => ({
 export async function fetchDonations(filters = {}) {
   if (!USE_MOCK_API) {
     const params = new URLSearchParams();
-    if (filters.availableOnly) params.set('status', 'available');
-    else if (filters.status && filters.status !== 'all') params.set('status', filters.status);
-    if (filters.category && filters.category !== 'all') params.set('food_category', filters.category);
-    if (filters.donorId) params.set('donor_id', String(filters.donorId));
+    if (filters.availableOnly) params.set('status', 'LISTED');
+    else if (filters.status && filters.status !== 'all') {
+      params.set('status', filters.status === 'available' ? 'LISTED' : filters.status.toUpperCase());
+    }
+    if (filters.category && filters.category !== 'all') params.set('category', filters.category.toUpperCase());
     if (filters.search?.trim()) params.set('search', filters.search.trim());
+    if (isValidCoords(filters.referenceCoords)) {
+      params.set('latitude', String(filters.referenceCoords[0]));
+      params.set('longitude', String(filters.referenceCoords[1]));
+    }
+    if (filters.maxDistance && Number(filters.maxDistance) > 0) {
+      params.set('radius_km', String(filters.maxDistance));
+    }
 
     const qs = params.toString();
-    const res = await apiRequest(`/donations${qs ? `?${qs}` : ''}`);
+    const res = await apiRequest(`/api/donations${qs ? `?${qs}` : ''}`);
     let mapped = (res.data || []).map((d) => mapBackendDonationToUi(d, filters.referenceCoords));
-    if (filters.maxDistance && Number(filters.maxDistance) > 0) {
-      mapped = mapped.filter((d) => d.distanceKm <= Number(filters.maxDistance));
+    if (filters.donorId) {
+      mapped = mapped.filter((d) => String(d.donorId) === String(filters.donorId));
     }
     return createApiResponse(mapped);
   }
@@ -170,7 +181,7 @@ export async function fetchDonations(filters = {}) {
 
 export async function fetchDonationById(id) {
   if (!USE_MOCK_API) {
-    const res = await apiRequest(`/donations/${id}`);
+    const res = await apiRequest(`/api/donations/${id}`);
     return createApiResponse(mapBackendDonationToUi(res.data));
   }
   await delay(200);
@@ -184,25 +195,28 @@ export async function fetchDonationById(id) {
 export async function createDonation(payload, currentUser) {
   if (!USE_MOCK_API) {
     const coords = Array.isArray(payload.coordinates) ? payload.coordinates : [22.5726, 88.3639];
-    const allowedCats = ['cooked_meals', 'produce', 'bakery', 'dairy', 'packaged', 'other'];
-    const allowedUnits = ['kg', 'meals', 'crates', 'packets', 'liters'];
+    const allowedCats = ['COOKED_MEALS', 'PRODUCE', 'BAKERY', 'DAIRY', 'PACKAGED', 'OTHER'];
+    const upperCat = (payload.category || 'OTHER').toUpperCase();
+    const allowedUnits = ['kg', 'meals', 'boxes', 'packets', 'liters'];
     const rawImg = payload.imagePreview;
     const safeImageUrl =
       typeof rawImg === 'string' && /^https?:\/\//i.test(rawImg) && rawImg.length <= 500
         ? rawImg
         : null;
-    const res = await apiRequest('/donations', {
+    const res = await apiRequest('/api/donations', {
       method: 'POST',
       body: JSON.stringify({
-        title: payload.foodName.trim(),
+        food_name: payload.foodName.trim(),
         description: payload.description?.trim() || null,
-        food_category: allowedCats.includes(payload.category) ? payload.category : 'other',
+        category: allowedCats.includes(upperCat) ? upperCat : 'OTHER',
+        food_type: (payload.dietaryType || 'VEG').toUpperCase() === 'NON_VEG' ? 'NON_VEG' : 'VEG',
         quantity: Number(payload.quantity) || 1,
         unit: allowedUnits.includes(payload.unit) ? payload.unit : 'meals',
         pickup_address: payload.pickupAddress.trim(),
-        lat: Number(coords[0]),
-        lng: Number(coords[1]),
-        expiry_time: payload.bestBefore,
+        latitude: Number(coords[0]),
+        longitude: Number(coords[1]),
+        prepared_at: payload.preparedAt || new Date().toISOString(),
+        pickup_deadline: payload.bestBefore,
         image_url: safeImageUrl,
       }),
     });
@@ -265,11 +279,11 @@ export async function createDonation(payload, currentUser) {
 
 export async function claimDonation(donationId, ngoUser) {
   if (!USE_MOCK_API) {
-    const res = await apiRequest(`/donations/${donationId}/claim`, {
+    const res = await apiRequest(`/api/matches/claim/${donationId}`, {
       method: 'POST',
       body: JSON.stringify({ notes: `Claimed by ${ngoUser?.organizationName || 'NGO'}` }),
     });
-    return createApiResponse(mapBackendDonationToUi(res.data), 'Donation claimed.');
+    return createApiResponse(res.data, 'Donation claimed.');
   }
 
   await delay(500);

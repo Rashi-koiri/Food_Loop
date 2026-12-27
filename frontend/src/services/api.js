@@ -90,11 +90,16 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    throw new ApiError(
-      payload?.detail || payload?.message || 'Request failed. Please try again.',
-      response.status
-    );
+    const errMsg =
+      (Array.isArray(payload?.detail) ? payload.detail[0]?.msg : payload?.detail) ||
+      payload?.message ||
+      'Request failed. Please try again.';
+    throw new ApiError(errMsg, response.status);
   }
 
-  return createApiResponse(payload);
+  const unwrapped =
+    payload && typeof payload === 'object' && 'data' in payload && 'success' in payload
+      ? payload.data
+      : payload;
+  return createApiResponse(unwrapped, payload?.message || 'OK');
 }

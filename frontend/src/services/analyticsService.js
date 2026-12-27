@@ -44,7 +44,7 @@ export async function fetchAdminAnalytics() {
 
 export async function predictUrgency(payload) {
   if (!USE_MOCK_API) {
-    return apiRequest('/ml/predict-urgency', {
+    return apiRequest('/api/ml/predict-urgency', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

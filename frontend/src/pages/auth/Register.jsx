@@ -16,6 +16,7 @@ import Logo from '../../components/common/Logo';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import DemoBanner from '../../components/common/DemoBanner';
+import { USE_MOCK_API } from '../../services/api';
 import NatureBackground from '../../components/backgrounds/NatureBackground';
 import { FOODLOOP_IMAGES } from '../../assets/images';
 import { validateRegisterForm } from '../../utils/validators';
@@ -63,7 +64,12 @@ export default function Register() {
     setSubmitting(true);
     try {
       const user = await register(form);
-      addToast('Demo account created! Welcome to FoodLoop.', 'success');
+      addToast(
+        USE_MOCK_API
+          ? 'Demo account created! Welcome to FoodLoop.'
+          : 'Account created! Welcome to FoodLoop.',
+        'success'
+      );
       navigate(getDashboardPathForRole(user.role), { replace: true });
     } catch (err) {
       setApiError(err.message || 'Could not create account.');
@@ -315,8 +321,9 @@ export default function Register() {
                   className="mt-0.5 h-4 w-4 rounded border-[#cbd5cb] text-[#164B35] focus:ring-[#164B35]"
                 />
                 <span>
-                  I understand this is a Phase 2 frontend prototype using mock data, and I agree to
-                  the demo platform Terms of Service.
+                  {USE_MOCK_API
+                    ? 'I understand this is a frontend prototype using mock data, and I agree to the demo platform Terms of Service.'
+                    : 'I agree to the FoodLoop Terms of Service and Privacy Policy.'}
                 </span>
               </label>
               {errors.acceptTerms && (
@@ -328,7 +335,7 @@ export default function Register() {
           </div>
 
           <Button type="submit" fullWidth size="lg" loading={submitting}>
-            Create Account (Demo)
+            {USE_MOCK_API ? 'Create Account (Demo)' : 'Create Account'}
           </Button>
         </form>
       </div>

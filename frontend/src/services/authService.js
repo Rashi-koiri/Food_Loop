@@ -51,15 +51,27 @@ export function clearSession() {
   }
 }
 
+function normalizeUserFromBackend(u) {
+  if (!u) return u;
+  return {
+    ...u,
+    role: (u.role || 'donor').toLowerCase(),
+    organizationName: u.organization_name || u.organizationName || '',
+    verified: Boolean(u.is_verified ?? u.verified ?? true),
+    status: (u.status || 'active').toLowerCase(),
+    joinedAt: u.created_at ? String(u.created_at).slice(0, 10) : u.joinedAt || '',
+  };
+}
+
 export async function loginMock({ email, password }) {
   if (!USE_MOCK_API) {
-    const res = await apiRequest('/auth/login', {
+    const res = await apiRequest('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: email.trim(), password }),
     });
     const { access_token, user } = res.data;
     setAuthToken(access_token);
-    const safeUser = stripSensitiveFields(user);
+    const safeUser = stripSensitiveFields(normalizeUserFromBackend(user));
     saveSession(safeUser);
     return createApiResponse(safeUser, 'Signed in successfully.');
   }
@@ -107,24 +119,31 @@ export async function loginMock({ email, password }) {
 
 export async function registerMock(formValues) {
   if (!USE_MOCK_API) {
-    const res = await apiRequest('/auth/register', {
+    const addr = formValues.address?.trim() || '';
+    await apiRequest('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
         name: formValues.fullName.trim(),
-        fullName: formValues.fullName.trim(),
         email: formValues.email.trim(),
         password: formValues.password,
-        phone: formValues.phone?.trim() || null,
-        role: formValues.role || 'donor',
-        organizationName: formValues.organizationName?.trim() || null,
-        address: formValues.address?.trim() || null,
-        city: formValues.city?.trim() || 'Bengaluru',
-        registrationNumber: formValues.registrationNumber?.trim() || null,
+        phone: formValues.phone?.trim() || '0000000000',
+        role: (formValues.role || 'donor').toUpperCase(),
+        address: addr.length >= 6 ? addr : `${addr} City`.trim(),
+        organization_name: formValues.organizationName?.trim() || null,
+        registration_number: formValues.registrationNumber?.trim() || null,
       }),
     });
-    const { access_token, user } = res.data;
+    // Automatically log in to obtain JWT access_token
+    const loginRes = await apiRequest('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: formValues.email.trim(),
+        password: formValues.password,
+      }),
+    });
+    const { access_token, user } = loginRes.data;
     setAuthToken(access_token);
-    const safeUser = stripSensitiveFields(user);
+    const safeUser = stripSensitiveFields(normalizeUserFromBackend(user));
     saveSession(safeUser);
     return createApiResponse(safeUser, 'Account created successfully.');
   }
