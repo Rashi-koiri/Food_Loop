@@ -1,4 +1,5 @@
 # Python / FastAPI backend
+backend/
 backend/.venv/
 backend/.env
 __pycache__/
