@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 6 - Donation tracking (done)
+CURRENT PHASE: PHASE 7 - Notifications (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -548,13 +548,13 @@ PHASE 7 - Notifications
      title, message, donation_id, match_id, request_id, is_read,
      dedupe_key UNIQUE, created_at).
  Checklist:
- - [ ] Notification service called by other services (match found, accepted, rejected, status changed, deadline near)
- - [ ] GET /api/notifications (own only)
- - [ ] PATCH /api/notifications/{id}/read (owner only)
- - [ ] Tests: created on events, own-only access, mark as read
- - [ ] PATCH /api/notifications/read-all (extra endpoint) and DEADLINE_NEAR on-fetch check (3h, internal dedupe_key)
- - [ ] Tests: no duplicate MATCH_FOUND, no duplicate DEADLINE_NEAR, unread_only filter, unread_count, read-all, no self-notifications, earlier tests untouched
- - [ ] Update docs/API_DOCS.md with Phase 7 endpoints, message -> detail / is_read -> !unread mapping, read-all note, and DB notifications schema
+ - [x] Notification service called by other services (match found, accepted, rejected, status changed, deadline near)
+ - [x] GET /api/notifications (own only)
+ - [x] PATCH /api/notifications/{id}/read (owner only)
+ - [x] Tests: created on events, own-only access, mark as read
+ - [x] PATCH /api/notifications/read-all (extra endpoint) and DEADLINE_NEAR on-fetch check (3h, internal dedupe_key)
+ - [x] Tests: no duplicate MATCH_FOUND, no duplicate DEADLINE_NEAR, unread_only filter, unread_count, read-all, no self-notifications, earlier tests untouched
+ - [x] Update docs/API_DOCS.md with Phase 7 endpoints, message -> detail / is_read -> !unread mapping, read-all note, and DB notifications schema
 
 PHASE 8 - Admin
  - GET /api/admin/dashboard: platform totals and counts by status.

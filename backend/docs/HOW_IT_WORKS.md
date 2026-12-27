@@ -456,7 +456,37 @@ See [API_DOCS.md](./API_DOCS.md) for the transition table, JSON examples, `picku
 
 ## Phase 7 - Notifications
 
-_Not started yet._
+### Purpose
+Automatically notify donors and NGOs about important events (new match, accept, reject, delivery status update, donation/request cancellation, and upcoming pickup deadlines) without spamming duplicates, leaking private data, or notifying people about actions they just performed themselves.
+
+### Files Created / Updated
+- `backend/app/schemas/notification.py` — `NotificationType`, `NotificationInDB` (with private `dedupe_key`), `NotificationResponse` (excludes `dedupe_key`, UTC `Z`), `NotificationListResponse` (`unread_count` + `notifications`).
+- `backend/app/repositories/notification_repository.py` — `NotificationRepository` interface + thread-safe `InMemoryNotificationRepository` (`list_by_user`, `exists_by_dedupe_key`, `mark_all_read_for_user`).
+- `backend/app/services/notification_service.py` — `DEADLINE_NEAR_HOURS = 3`, `check_deadline_near_for_user`, `list_notifications`, `mark_as_read`, `mark_all_as_read`, and event helpers (`notify_match_found`, `notify_match_accepted`, `notify_match_rejected`, `notify_status_changed`, `notify_donation_cancelled`, `notify_request_cancelled`).
+- `backend/app/routers/notifications.py` — `GET /api/notifications` (`?unread_only=true`), `PATCH /api/notifications/read-all` (extra endpoint), `PATCH /api/notifications/{notification_id}/read`.
+- Optional `notification_service=None` injected into `DonationService`, `RequestService`, `MatchingService`, and `TrackingService` so all 73 earlier tests keep passing untouched.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired notification repo, service, and router.
+- `backend/tests/test_notifications.py` — 8 test suites (81 passed total across Phases 0–7).
+
+### Key Rules Explained Simply
+- **No self-notifications:** if an NGO accepts a match, only the **donor** gets `MATCH_ACCEPTED`. If a donor marks `COMPLETED`, only the **NGO** gets `STATUS_CHANGED`. (`ADMIN` status changes notify both.)
+- **No duplicate `MATCH_FOUND`:** sent to the **NGO only** when a brand-new `PENDING` match is created, never when refreshing `GET /api/matches/recommended`.
+- **No scheduler needed for `DEADLINE_NEAR`:** whenever you call `GET /api/notifications`, the service checks active donations expiring within `3` hours and saves one alert per `(donation_id, user_id)` using an internal `dedupe_key` (never shown in JSON).
+- **Privacy rule:** messages contain only the food name and event summary — never passwords, secrets, phone numbers, or emails.
+- **Extra endpoint:** `PATCH /api/notifications/read-all` matches the React header's **"Mark all read"** button and only updates the logged-in user's own notifications.
+
+### Flowchart (`GET /api/notifications`)
+```text
+User (with Bearer token)
+   → Router (checks token, reads optional unread_only)
+      → NotificationService
+         → Checks active donations expiring within 3h (creates DEADLINE_NEAR once per dedupe_key)
+         → Fetches user's own notifications (newest first) + total unread_count
+            → Strips internal dedupe_key via NotificationResponse
+               → Standard JSON response ({success: true, message, data}, 200)
+```
+
+See [API_DOCS.md](./API_DOCS.md) for all Phase 7 endpoints, JSON examples, `message → detail` / `is_read → !unread` frontend mapping, and the DB `notifications` table schema.
 
 ## Phase 8 - Admin
 

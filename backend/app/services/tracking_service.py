@@ -20,6 +20,7 @@ from app.schemas.tracking import (
     TrackingStatus,
     TrackingUpdateRequest,
 )
+from app.services.notification_service import NotificationService
 
 # ==========================================
 # SINGLE TRANSITIONS & PERMISSIONS TABLE
@@ -62,12 +63,14 @@ class TrackingService:
         donation_repo: DonationRepository,
         request_repo: RequestRepository,
         lock: Optional[RLock] = None,
+        notification_service: Optional[NotificationService] = None,
     ) -> None:
         self._tracking_repo = tracking_repo
         self._match_repo = match_repo
         self._donation_repo = donation_repo
         self._request_repo = request_repo
         self._lock = lock if lock is not None else _DEFAULT_TRACKING_LOCK
+        self._notification_service = notification_service
 
     def _append_entry(
         self,
@@ -258,6 +261,14 @@ class TrackingService:
                 note=payload.note,
                 now=current_time,
             )
+            if self._notification_service is not None:
+                self._notification_service.notify_status_changed(
+                    match=match,
+                    actor_role=current_user.role,
+                    to_status=target_status,
+                    food_name=donation.food_name,
+                    now=current_time,
+                )
             updated_history = self._tracking_repo.list_by_match(match.id)
             return self._build_response(match, donation.status, updated_history)
 
@@ -295,3 +306,14 @@ class TrackingService:
                     note="Cancelled by donor",
                     now=current_time,
                 )
+                if self._notification_service is not None:
+                    donation = self._donation_repo.get_by_id(donation_id)
+                    food_name = donation.food_name if donation is not None else "a donation"
+                    self._notification_service.notify_donation_cancelled(
+                        ngo_id=match.ngo_id,
+                        donation_id=donation_id,
+                        match_id=match.id,
+                        request_id=match.request_id,
+                        food_name=food_name,
+                        now=current_time,
+                    )

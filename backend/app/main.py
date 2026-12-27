@@ -13,6 +13,7 @@ from app.routers.auth import router as auth_router
 from app.routers.donations import router as donations_router
 from app.routers.health import router as health_router
 from app.routers.matches import router as matches_router
+from app.routers.notifications import router as notifications_router
 from app.routers.requests import router as requests_router
 from app.routers.tracking import router as tracking_router
 from app.routers.users import router as users_router
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
     application.include_router(requests_router)
     application.include_router(matches_router)
     application.include_router(tracking_router)
+    application.include_router(notifications_router)
 
     return application
 

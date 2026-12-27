@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 6 (Donation Tracking)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 7 (Notifications)**. More sections will be added as later phases are completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -986,3 +986,101 @@ Advances the delivery status and appends a new history entry.
 - **Database teammate:**
   - Add a **`tracking_history`** table replacing the flat timestamp columns on `claims`:
     `id` (PK), `match_id` (FK → `matches.id`), `from_status` (`varchar(30) NULL`), `to_status` (`varchar(30)`), `changed_by_id` (FK → `users.id`), `changed_by_role` (`DONOR`/`NGO`/`ADMIN`), `changed_by_name` (`varchar(120)`), `note` (`varchar(500) NULL`), `timestamp` (`datetime`).
+
+---
+
+## Phase 7 — Notifications
+
+Notifications are generated automatically by the backend services when key events occur, and **`DEADLINE_NEAR`** alerts are computed on fetch (no background scheduler required).
+
+### Privacy & Recipient Rules
+- **Privacy:** notification messages **never** contain secrets, passwords, phone numbers, or email addresses.
+- **No self-notifications:** the user who performed the action is never notified of their own action.
+- **Internal `dedupe_key`:** stored internally for deduplicating `DEADLINE_NEAR` alerts (`deadline_near:{donation_id}:{user_id}`), and **never** returned in the API JSON.
+
+| Notification `type` | Trigger Event | Recipient |
+|---|---|---|
+| `MATCH_FOUND` | New `PENDING` match created in `GET /api/matches/recommended` (never on refresh updates) | **`NGO` only** (NOT donor) |
+| `MATCH_ACCEPTED` | `PATCH /api/matches/{id}/accept` or `POST /api/matches/claim/{donation_id}` | **`DONOR` only** |
+| `MATCH_REJECTED` | Manual reject by NGO → `DONOR` only; competing match auto-rejected when another NGO accepts → competing `NGO` | Other party |
+| `STATUS_CHANGED` | `POST /api/tracking/{match_id}` | Other party (`NGO` acted → `DONOR`; `DONOR` acted → `NGO`; `ADMIN` → both) |
+| `DONATION_CANCELLED` | Phase 3 `PATCH /api/donations/{id}/cancel` on an `ACCEPTED` donation | Assigned **`NGO` only** |
+| `REQUEST_CANCELLED` | Phase 4 `PATCH /api/requests/{id}/cancel` on a request linked to an active `PENDING`/`ACCEPTED` match | Matching **`DONOR`(s) only** |
+| `DEADLINE_NEAR` | Computed on `GET /api/notifications` (`DEADLINE_NEAR_HOURS = 3`) for active `LISTED`/`ACCEPTED` donations within 3h (deduplicated via `dedupe_key`) | `DONOR` (own `LISTED`/`ACCEPTED`) & assigned `NGO` (`ACCEPTED`) |
+
+---
+
+### `GET /api/notifications` (Protected — own notifications only)
+Returns the current user's notifications ordered **newest first**, plus `unread_count`. Supports optional `?unread_only=true` query parameter (`unread_count` always reports the user's total unread count).
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Notifications retrieved successfully",
+  "data": {
+    "unread_count": 2,
+    "notifications": [
+      {
+        "id": "ntf-a1b2c3d4e5",
+        "user_id": "usr-donor-1",
+        "type": "MATCH_ACCEPTED",
+        "title": "Donation accepted",
+        "message": "An NGO has accepted your donation 'Veg Biryani Trays'.",
+        "donation_id": "don-1234567890",
+        "match_id": "mat-0987654321",
+        "request_id": "req-5555555555",
+        "is_read": false,
+        "created_at": "2026-12-27T14:20:00.123456Z"
+      }
+    ]
+  }
+}
+```
+
+---
+
+### `PATCH /api/notifications/{notification_id}/read` (Protected — owner only)
+Marks a single notification as read.
+- Missing notification ID → **`404 Not Found`**
+- Belongs to another user → **`403 Forbidden`**
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Notification marked as read",
+  "data": {
+    "id": "ntf-a1b2c3d4e5",
+    "user_id": "usr-donor-1",
+    "type": "MATCH_ACCEPTED",
+    "title": "Donation accepted",
+    "message": "An NGO has accepted your donation 'Veg Biryani Trays'.",
+    "donation_id": "don-1234567890",
+    "match_id": "mat-0987654321",
+    "request_id": "req-5555555555",
+    "is_read": true,
+    "created_at": "2026-12-27T14:20:00.123456Z"
+  }
+}
+```
+
+---
+
+### `PATCH /api/notifications/read-all` (Protected — own notifications only)
+> **Extra endpoint note:** `PATCH /api/notifications/read-all` is an **extra endpoint beyond the original task list**, added to match `DashboardHeader.jsx`'s existing **"Mark all read"** button.
+
+Marks all of the authenticated user's unread notifications as read without affecting any other user's notifications. Returns the updated list with `unread_count: 0`.
+
+---
+
+### Frontend & Database Team Notes (Phase 7)
+- **Frontend (`DashboardHeader.jsx`):**
+  - Map API **`message`** → frontend **`detail`**.
+  - Map API **`is_read`** → frontend **`!unread`** (`unread = !is_read`).
+  - Use **`unread_count`** directly for the notification bell dot/badge count.
+  - Wire clicking a notification to `PATCH /api/notifications/{id}/read`, and wire **"Mark all read"** to `PATCH /api/notifications/read-all`.
+  - Use `created_at` (UTC `Z`) for formatting relative `time` labels.
+- **Database teammate:**
+  - Add a **`notifications`** table (none exists in `database/foodloop_db.sql` yet):
+    `id` (`varchar(36)` PK), `user_id` (`varchar(36)` FK → `users.id`), `type` (`varchar(40)`), `title` (`varchar(160)`), `message` (`varchar(500)`), `donation_id` (`varchar(36) NULL` FK), `match_id` (`varchar(36) NULL` FK), `request_id` (`varchar(36) NULL` FK), `is_read` (`boolean DEFAULT false`), `dedupe_key` (`varchar(160) NULL UNIQUE`), `created_at` (`datetime`).

@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from app.core.config import Settings
 from app.core.exceptions import AppException, ConflictException, ForbiddenException, NotFoundException
+from app.repositories.donation_repository import DonationRepository
+from app.repositories.match_repository import MatchRepository
 from app.repositories.request_repository import RequestRepository
 from app.schemas.auth import UserResponse, UserRole
 from app.schemas.donation import (
@@ -14,6 +16,7 @@ from app.schemas.donation import (
     normalize_category,
     normalize_food_type,
 )
+from app.schemas.match import MatchStatus
 from app.schemas.request import (
     NgoRequestCreate,
     NgoRequestInDB,
@@ -21,6 +24,7 @@ from app.schemas.request import (
     NgoRequestUpdate,
     RequestStatus,
 )
+from app.services.notification_service import NotificationService
 
 EDITABLE_REQUEST_FIELDS = (
     "food_category",
@@ -70,9 +74,19 @@ def to_request_response(
 class RequestService:
     """Handles creating, listing, filtering, editing, and cancelling NGO requests."""
 
-    def __init__(self, request_repo: RequestRepository, app_settings: Settings) -> None:
+    def __init__(
+        self,
+        request_repo: RequestRepository,
+        app_settings: Settings,
+        match_repo: Optional[MatchRepository] = None,
+        donation_repo: Optional[DonationRepository] = None,
+        notification_service: Optional[NotificationService] = None,
+    ) -> None:
         self._request_repo = request_repo
         self._settings = app_settings
+        self._match_repo = match_repo
+        self._donation_repo = donation_repo
+        self._notification_service = notification_service
 
     def create_request(
         self,
@@ -284,6 +298,30 @@ class RequestService:
         saved = self._request_repo.update(request_id, updated)
         if saved is None:
             raise NotFoundException("Request not found.")
+        if self._notification_service is not None and self._match_repo is not None:
+            notified_donors: set[str] = set()
+            for match in self._match_repo.list_all():
+                if match.request_id != request_id:
+                    continue
+                if match.status not in {MatchStatus.PENDING, MatchStatus.ACCEPTED}:
+                    continue
+                if match.donor_id == current_user.id or match.donor_id in notified_donors:
+                    continue
+                donation = (
+                    self._donation_repo.get_by_id(match.donation_id)
+                    if self._donation_repo is not None
+                    else None
+                )
+                food_name = donation.food_name if donation is not None else "your donation"
+                self._notification_service.notify_request_cancelled(
+                    donor_id=match.donor_id,
+                    request_id=request_id,
+                    match_id=match.id,
+                    donation_id=match.donation_id,
+                    food_name=food_name,
+                    now=current_time,
+                )
+                notified_donors.add(match.donor_id)
         return to_request_response(saved, now=current_time)
 
     def cancel_request(
@@ -324,4 +362,28 @@ class RequestService:
         saved = self._request_repo.update(request_id, updated)
         if saved is None:
             raise NotFoundException("Request not found.")
+        if self._notification_service is not None and self._match_repo is not None:
+            notified_donors: set[str] = set()
+            for match in self._match_repo.list_all():
+                if match.request_id != request_id:
+                    continue
+                if match.status not in {MatchStatus.PENDING, MatchStatus.ACCEPTED}:
+                    continue
+                if match.donor_id == current_user.id or match.donor_id in notified_donors:
+                    continue
+                donation = (
+                    self._donation_repo.get_by_id(match.donation_id)
+                    if self._donation_repo is not None
+                    else None
+                )
+                food_name = donation.food_name if donation is not None else "your donation"
+                self._notification_service.notify_request_cancelled(
+                    donor_id=match.donor_id,
+                    request_id=request_id,
+                    match_id=match.id,
+                    donation_id=match.donation_id,
+                    food_name=food_name,
+                    now=current_time,
+                )
+                notified_donors.add(match.donor_id)
         return to_request_response(saved, now=current_time)

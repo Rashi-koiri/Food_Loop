@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from uuid import uuid4
 
 if TYPE_CHECKING:
+    from app.services.notification_service import NotificationService
     from app.services.tracking_service import TrackingService
 
 from app.core.exceptions import AppException, ConflictException, ForbiddenException, NotFoundException
@@ -160,10 +161,12 @@ class DonationService:
         donation_repo: DonationRepository,
         user_repo: UserRepository,
         tracking_service: Optional["TrackingService"] = None,
+        notification_service: Optional["NotificationService"] = None,
     ) -> None:
         self._donation_repo = donation_repo
         self._user_repo = user_repo
         self._tracking_service = tracking_service
+        self._notification_service = notification_service
 
     def create_donation(
         self,
