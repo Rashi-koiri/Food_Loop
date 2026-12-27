@@ -10,6 +10,32 @@ export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\
 export const USE_MOCK_API =
   import.meta.env.VITE_USE_MOCK_API !== 'false' || !API_BASE_URL;
 
+const TOKEN_KEY = 'foodloop_access_token_v1';
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearAuthToken() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export const delay = (ms = 450) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -46,12 +72,14 @@ export async function apiRequest(path, options = {}) {
   }
 
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const token = getAuthToken();
   const response = await fetch(url, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   let payload = null;
