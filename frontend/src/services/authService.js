@@ -1,5 +1,13 @@
 import { MOCK_USERS } from '../data/mockUsers';
-import { ApiError, createApiResponse, delay } from './api';
+import {
+  ApiError,
+  apiRequest,
+  clearAuthToken,
+  createApiResponse,
+  delay,
+  setAuthToken,
+  USE_MOCK_API,
+} from './api';
 
 const SESSION_KEY = 'foodloop_demo_session_v1';
 
@@ -35,6 +43,7 @@ export function saveSession(user) {
 }
 
 export function clearSession() {
+  clearAuthToken();
   try {
     localStorage.removeItem(SESSION_KEY);
   } catch {
@@ -43,6 +52,18 @@ export function clearSession() {
 }
 
 export async function loginMock({ email, password }) {
+  if (!USE_MOCK_API) {
+    const res = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+    const { access_token, user } = res.data;
+    setAuthToken(access_token);
+    const safeUser = stripSensitiveFields(user);
+    saveSession(safeUser);
+    return createApiResponse(safeUser, 'Signed in successfully.');
+  }
+
   await delay(550);
 
   if (!email || !password) {
@@ -85,6 +106,29 @@ export async function loginMock({ email, password }) {
 }
 
 export async function registerMock(formValues) {
+  if (!USE_MOCK_API) {
+    const res = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: formValues.fullName.trim(),
+        fullName: formValues.fullName.trim(),
+        email: formValues.email.trim(),
+        password: formValues.password,
+        phone: formValues.phone?.trim() || null,
+        role: formValues.role || 'donor',
+        organizationName: formValues.organizationName?.trim() || null,
+        address: formValues.address?.trim() || null,
+        city: formValues.city?.trim() || 'Bengaluru',
+        registrationNumber: formValues.registrationNumber?.trim() || null,
+      }),
+    });
+    const { access_token, user } = res.data;
+    setAuthToken(access_token);
+    const safeUser = stripSensitiveFields(user);
+    saveSession(safeUser);
+    return createApiResponse(safeUser, 'Account created successfully.');
+  }
+
   await delay(650);
 
   const normalizedEmail = formValues.email.trim().toLowerCase();

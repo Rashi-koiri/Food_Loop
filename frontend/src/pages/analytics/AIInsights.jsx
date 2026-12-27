@@ -24,7 +24,7 @@ import DemoBanner from '../../components/common/DemoBanner';
 import Loader from '../../components/common/Loader';
 import ErrorState from '../../components/common/ErrorState';
 import NatureBackground from '../../components/backgrounds/NatureBackground';
-import { fetchAiInsights } from '../../services/analyticsService';
+import { fetchAiInsights, predictUrgency } from '../../services/analyticsService';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function AIInsights() {
@@ -32,6 +32,34 @@ export default function AIInsights() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [mlForm, setMlForm] = useState({
+    food_category: 'cooked_meals',
+    quantity: 40,
+    hours_until_expiry: 2.5,
+    distance_km: 5,
+    pickup_hour: 14,
+  });
+  const [mlResult, setMlResult] = useState(null);
+  const [mlLoading, setMlLoading] = useState(false);
+
+  const handlePredict = async (e) => {
+    e.preventDefault();
+    setMlLoading(true);
+    try {
+      const res = await predictUrgency({
+        ...mlForm,
+        quantity: Number(mlForm.quantity),
+        hours_until_expiry: Number(mlForm.hours_until_expiry),
+        distance_km: Number(mlForm.distance_km),
+        pickup_hour: Number(mlForm.pickup_hour),
+      });
+      setMlResult(res.data);
+    } catch {
+      setMlResult(null);
+    } finally {
+      setMlLoading(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -275,6 +303,104 @@ export default function AIInsights() {
                   </article>
                 ))}
               </div>
+            </section>
+
+            <section className="fl-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-[#103B2B]">ML Spoilage &amp; Rescue Urgency Predictor</h2>
+                  <p className="text-xs text-[#78847B]">
+                    Score donation urgency using FoodLoop&apos;s trained RandomForest pipeline (POST /ml/predict-urgency)
+                  </p>
+                </div>
+                <span className="rounded-full border border-[#d6e2d3] bg-[#EAF2E8] px-3 py-1 text-[11px] font-semibold text-[#164B35]">
+                  {mlResult?.model_loaded ? 'Live Scikit-Learn Model' : 'Interactive Predictor'}
+                </span>
+              </div>
+
+              <form onSubmit={handlePredict} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
+                <label className="text-xs font-medium text-[#4E5C53] space-y-1">
+                  <span>Food Category</span>
+                  <select
+                    value={mlForm.food_category}
+                    onChange={(e) => setMlForm({ ...mlForm, food_category: e.target.value })}
+                    className="w-full rounded-xl border border-[#DCE5DC] bg-white px-3 py-2 text-xs text-[#103B2B]"
+                  >
+                    <option value="cooked_meals">Cooked Meals</option>
+                    <option value="produce">Produce</option>
+                    <option value="bakery">Bakery</option>
+                    <option value="dairy">Dairy</option>
+                    <option value="packaged">Packaged</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+                <label className="text-xs font-medium text-[#4E5C53] space-y-1">
+                  <span>Quantity</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={mlForm.quantity}
+                    onChange={(e) => setMlForm({ ...mlForm, quantity: e.target.value })}
+                    className="w-full rounded-xl border border-[#DCE5DC] bg-white px-3 py-2 text-xs text-[#103B2B]"
+                  />
+                </label>
+                <label className="text-xs font-medium text-[#4E5C53] space-y-1">
+                  <span>Hours to Expiry</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    value={mlForm.hours_until_expiry}
+                    onChange={(e) => setMlForm({ ...mlForm, hours_until_expiry: e.target.value })}
+                    className="w-full rounded-xl border border-[#DCE5DC] bg-white px-3 py-2 text-xs text-[#103B2B]"
+                  />
+                </label>
+                <label className="text-xs font-medium text-[#4E5C53] space-y-1">
+                  <span>Distance (km)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    value={mlForm.distance_km}
+                    onChange={(e) => setMlForm({ ...mlForm, distance_km: e.target.value })}
+                    className="w-full rounded-xl border border-[#DCE5DC] bg-white px-3 py-2 text-xs text-[#103B2B]"
+                  />
+                </label>
+                <label className="text-xs font-medium text-[#4E5C53] space-y-1">
+                  <span>Pickup Hour (0-23)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="23"
+                    value={mlForm.pickup_hour}
+                    onChange={(e) => setMlForm({ ...mlForm, pickup_hour: e.target.value })}
+                    className="w-full rounded-xl border border-[#DCE5DC] bg-white px-3 py-2 text-xs text-[#103B2B]"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={mlLoading}
+                  className="rounded-xl bg-[#164B35] px-4 py-2 text-xs font-semibold text-white hover:bg-[#103B2B] transition disabled:opacity-60"
+                >
+                  {mlLoading ? 'Scoring...' : 'Predict Urgency'}
+                </button>
+              </form>
+
+              {mlResult && (
+                <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#DCE5DC] bg-[#F7F5EC] p-4 text-xs">
+                  <div>
+                    <span className="text-[#5A675E]">Predicted Urgency: </span>
+                    <span className="font-bold uppercase text-[#103B2B]">{mlResult.urgency_level}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[#4E5C53]">
+                    {Object.entries(mlResult.probabilities || {}).map(([label, prob]) => (
+                      <span key={label} className="rounded-lg bg-white px-2.5 py-1 border border-[#E5EAE3]">
+                        {label}: <strong>{(prob * 100).toFixed(1)}%</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           </>
         )}

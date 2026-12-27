@@ -1,0 +1,16 @@
+# Python / FastAPI backend
+backend/.venv/
+backend/.env
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# OS / Editor
+.DS_Store
+Thumbs.db
