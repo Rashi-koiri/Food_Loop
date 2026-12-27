@@ -19,6 +19,7 @@ from app.repositories.request_repository import InMemoryRequestRepository, Reque
 from app.repositories.tracking_repository import InMemoryTrackingRepository, TrackingRepository
 from app.repositories.user_repository import InMemoryUserRepository, UserRepository
 from app.schemas.auth import UserResponse, UserRole
+from app.services.admin_service import AdminService
 from app.services.auth_service import AuthService, to_user_response
 from app.services.donation_service import DonationService
 from app.services.matching_service import MatchingService
@@ -173,6 +174,23 @@ def get_matching_service(
         accept_lock=_match_accept_lock,
         tracking_service=tracking_service,
         notification_service=notification_service,
+    )
+
+
+def get_admin_service(
+    user_repo: UserRepository = Depends(get_user_repository),
+    donation_repo: DonationRepository = Depends(get_donation_repository),
+    request_repo: RequestRepository = Depends(get_request_repository),
+    match_repo: MatchRepository = Depends(get_match_repository),
+    notification_repo: NotificationRepository = Depends(get_notification_repository),
+) -> AdminService:
+    """Provide an AdminService wired to all repositories for real platform counts."""
+    return AdminService(
+        user_repo=user_repo,
+        donation_repo=donation_repo,
+        request_repo=request_repo,
+        match_repo=match_repo,
+        notification_repo=notification_repo,
     )
 
 

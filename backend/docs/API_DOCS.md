@@ -1,6 +1,6 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 7 (Notifications)**. More sections will be added as later phases are completed.
+> **Living document** — updated through **Phase 8 (Admin)**. More sections will be added as Phase 9 is completed.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -1084,3 +1084,128 @@ Marks all of the authenticated user's unread notifications as read without affec
 - **Database teammate:**
   - Add a **`notifications`** table (none exists in `database/foodloop_db.sql` yet):
     `id` (`varchar(36)` PK), `user_id` (`varchar(36)` FK → `users.id`), `type` (`varchar(40)`), `title` (`varchar(160)`), `message` (`varchar(500)`), `donation_id` (`varchar(36) NULL` FK), `match_id` (`varchar(36) NULL` FK), `request_id` (`varchar(36) NULL` FK), `is_read` (`boolean DEFAULT false`), `dedupe_key` (`varchar(160) NULL UNIQUE`), `created_at` (`datetime`).
+
+---
+
+## Phase 8 — Admin
+
+All Phase 8 endpoints are **`ADMIN` only** (`401` if unauthenticated, **`403 Forbidden`** for `DONOR` and `NGO`). Standard `{success, message, data}` JSON envelope, `snake_case`, UTC `Z` timestamps, and passwords/hashes are never returned.
+
+### `REQUIRE_VERIFIED_NGO` Final-Demo Note
+- `backend/.env.example` keeps **`REQUIRE_VERIFIED_NGO=false`** by default so early testing works without extra steps.
+- **For the final demo**, set **`REQUIRE_VERIFIED_NGO=true`** in your local `backend/.env` so unverified (`PENDING_VERIFICATION`) and `REJECTED` NGOs receive `403 Forbidden` when trying to create requests, accept matches, or claim donations until an admin verifies them via `PATCH /api/admin/users/{id}/verify`.
+
+### Deferred Feature Note (`Suspend / Activate`)
+- **`Suspend / Activate`** (shown in `AdminDashboard.jsx` and backed by `users.is_active` in `database/foodloop_db.sql`) is intentionally **left out of Phase 8** as a possible later addition.
+
+---
+
+### `GET /api/admin/dashboard` (`ADMIN` only)
+Returns **real live counts** computed directly from the repositories (no mock/sample chart series). `donations_by_status` and `requests_by_status` use effective status (so overdue `LISTED` donations and overdue `OPEN` requests are counted under `EXPIRED`).
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Admin dashboard retrieved successfully",
+  "data": {
+    "total_users": 5,
+    "total_donors": 1,
+    "total_ngos": 3,
+    "total_admins": 1,
+    "pending_verification_ngos": 1,
+    "verified_ngos": 1,
+    "total_donations": 2,
+    "donations_by_status": {
+      "LISTED": 1,
+      "MATCHED": 0,
+      "ACCEPTED": 0,
+      "PICKED_UP": 0,
+      "IN_TRANSIT": 0,
+      "DELIVERED": 0,
+      "COMPLETED": 0,
+      "CANCELLED": 0,
+      "REJECTED": 0,
+      "EXPIRED": 1
+    },
+    "total_requests": 2,
+    "requests_by_status": {
+      "OPEN": 1,
+      "MATCHED": 0,
+      "FULFILLED": 0,
+      "CANCELLED": 0,
+      "EXPIRED": 1
+    },
+    "total_matches": 1,
+    "matches_by_status": {
+      "PENDING": 1,
+      "ACCEPTED": 0,
+      "REJECTED": 0,
+      "CANCELLED": 0,
+      "EXPIRED": 0
+    },
+    "total_notifications": 1,
+    "unread_notifications": 1
+  }
+}
+```
+
+---
+
+### `GET /api/admin/users` (`ADMIN` only)
+Returns a list of `UserResponse` objects (newest first; never contains `password` or `password_hash`).
+
+**Optional Query Parameters:**
+- `role` — `DONOR`, `NGO`, or `ADMIN`
+- `verified` — `true` or `false`
+- `status` — `ACTIVE`, `PENDING_VERIFICATION`, or `REJECTED`
+- `search` — case-insensitive match on `name`, `email`, and `organization_name`
+
+---
+
+### `PATCH /api/admin/users/{user_id}/verify` (`ADMIN` only)
+Verifies or rejects an `NGO` account.
+- **Optional request body (`extra="forbid"`):** `{"action": "verify" | "reject"}` (defaults to `"verify"` when omitted).
+- `"verify"` → sets `verified = true`, `status = "ACTIVE"`.
+- `"reject"` → sets `verified = false`, `status = "REJECTED"` (behaves like an unverified NGO when `REQUIRE_VERIFIED_NGO=true`).
+- Missing user ID → **`404 Not Found`**
+- Target user is not an `NGO` → **`409 Conflict`**
+- Invalid `action` or unknown field → **`422 Unprocessable Entity`**
+
+**Request Body (optional):**
+```json
+{
+  "action": "verify"
+}
+```
+
+---
+
+### `GET /api/admin/donations` (`ADMIN` only)
+Returns all platform donations using effective status (`EXPIRED` for overdue `LISTED`).
+
+**Optional Query Parameters:** `status`, `category`, `food_type`, `donor_id`, `search` (`food_name`, `donor_name`, `area`, `pickup_address`).
+
+---
+
+### `GET /api/admin/matches` (`ADMIN` only)
+Returns all platform matches (newest first).
+
+**Optional Query Parameters:** `status`, `donation_id`, `ngo_id`, `donor_id`.
+
+---
+
+### Frontend & Database Team Notes (Phase 8)
+- **Frontend (`AdminDashboard.jsx`):**
+  - Map `joinedAt` ← `created_at`, `organizationName` ← `organization_name`, and lowercase `role`/`status` when passing to `StatusBadge`.
+  - Wire the 6 KPI cards to `GET /api/admin/dashboard` (keep the monthly growth chart clearly labeled as demo/sample since the backend returns real totals only).
+  - Wire **Verify NGO** (and optionally add a **Reject NGO** button) to `PATCH /api/admin/users/{id}/verify`.
+  - Add a **Matches** tab calling `GET /api/admin/matches`.
+  - Note: `city` and `claimedBy` are not returned on `UserResponse` / `DonationResponse` yet.
+- **Database teammate (`database/foodloop_db.sql`):**
+  - Map `ngo_profiles.verification_status` (`pending` / `verified` / `rejected`) ↔ API `(verified, status)`:
+    - `pending` → `verified: false, status: "PENDING_VERIFICATION"`
+    - `verified` → `verified: true, status: "ACTIVE"`
+    - `rejected` → `verified: false, status: "REJECTED"`
+  - Optional columns for the future MySQL repository: `verified_by` and `verified_at` (already present in `ngo_profiles`).
+  - `users.is_active` (for `Suspend / Activate`) is not exposed by the API yet.

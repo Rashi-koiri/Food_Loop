@@ -27,6 +27,7 @@ class UserStatus(str, Enum):
 
     ACTIVE = "ACTIVE"
     PENDING_VERIFICATION = "PENDING_VERIFICATION"
+    REJECTED = "REJECTED"
 
 
 def _strip_optional_str(value: object) -> Optional[str]:

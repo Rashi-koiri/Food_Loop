@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 7 - Notifications (done)
+CURRENT PHASE: PHASE 8 - Admin (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -563,11 +563,59 @@ PHASE 8 - Admin
    /api/admin/users/{id}/verify, GET /api/admin/donations, GET
    /api/admin/matches.
  - Tests: admin-only, non-admin gets 403.
+ FRONTEND CONTRACT (decided after reading frontend and database/):
+ - Access: ALL Phase 8 endpoints are ADMIN only (401 unauthenticated,
+   403 for DONOR and NGO). Standard {success, message, data} envelope,
+   snake_case, UTC Z timestamps, never return password/password_hash.
+ - GET /api/admin/dashboard (real live counts only, no fake charts):
+   total_users, total_donors, total_ngos, total_admins,
+   pending_verification_ngos, verified_ngos, total_donations,
+   donations_by_status (effective status), total_requests,
+   requests_by_status (effective status), total_matches,
+   matches_by_status, total_notifications, unread_notifications.
+ - GET /api/admin/users: returns UserResponse list. Optional filters:
+   role (DONOR|NGO|ADMIN), verified (true|false), status
+   (ACTIVE|PENDING_VERIFICATION|REJECTED), search (name, email,
+   organization_name, case-insensitive).
+ - PATCH /api/admin/users/{id}/verify: accepts optional body
+   {"action": "verify" | "reject"} (defaults to "verify").
+   - 404 if user missing; 409 if target user is not an NGO.
+   - "verify" sets verified=true, status=ACTIVE.
+   - "reject" sets verified=false, status=REJECTED (add REJECTED to
+     UserStatus). A rejected NGO behaves like an unverified NGO when
+     REQUIRE_VERIFIED_NGO=true (403 on requests, accept, claim).
+ - GET /api/admin/donations: returns all donations (effective status,
+   UTC Z). Optional filters: status, category, food_type, donor_id,
+   search (food_name, donor_name, area, pickup_address).
+ - GET /api/admin/matches: returns all matches. Optional filters:
+   status, donation_id, ngo_id, donor_id.
+ - Suspend/Activate is intentionally LEFT OUT of Phase 8; document it
+   in docs/API_DOCS.md as a possible later addition.
+ - REQUIRE_VERIFIED_NGO: keep the default false in .env.example.
+   Document in docs/API_DOCS.md that it should be set to true in .env
+   for the final demo after admin verification works.
+ - Compatibility: all 81 earlier tests must keep passing untouched.
+   Do not edit earlier tests unless truly required (and say if done).
+ - Frontend & DB notes for docs/API_DOCS.md:
+   - Frontend (AdminDashboard.jsx): map joinedAt <- created_at,
+     organizationName <- organization_name, lowercase role/status for
+     StatusBadge; wire KPI cards to /api/admin/dashboard (keep/label
+     demo monthly chart separately); wire Verify NGO (and optional
+     Reject NGO) to PATCH /api/admin/users/{id}/verify; add a Matches
+     tab calling /api/admin/matches; note city & claimedBy are not on
+     UserResponse/DonationResponse yet.
+   - DB teammate (foodloop_db.sql): map ngo_profiles.verification_status
+     (pending/verified/rejected) <-> (verified, status), note optional
+     verified_by/verified_at for future MySQL repo, and note
+     users.is_active (Suspend/Activate) is not exposed yet.
  Checklist:
- - [ ] GET /api/admin/dashboard with real platform totals and counts by status
- - [ ] GET /api/admin/users and PATCH /api/admin/users/{id}/verify
- - [ ] GET /api/admin/donations and GET /api/admin/matches
- - [ ] Tests: admin-only, non-admin gets 403
+ - [x] GET /api/admin/dashboard with real platform totals and counts by status
+ - [x] GET /api/admin/users and PATCH /api/admin/users/{id}/verify
+ - [x] GET /api/admin/donations and GET /api/admin/matches
+ - [x] Tests: admin-only, non-admin gets 403
+ - [x] Add REJECTED to UserStatus, support verify/reject actions (default verify), keep REQUIRE_VERIFIED_NGO=false in .env.example
+ - [x] Tests: filters, verify/reject rules (404/409), rejected NGO blocked when REQUIRE_VERIFIED_NGO=true, full flow (blocked -> admin verifies -> can create requests), all 81 earlier tests untouched
+ - [x] Update docs/API_DOCS.md with Phase 8 endpoints, Suspend/Activate later note, REQUIRE_VERIFIED_NGO final-demo note, and frontend/DB mapping notes
 
 PHASE 9 - Finish
  - Complete pytest suite and a Postman collection (JSON file) with

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings, settings
 from app.core.dependencies import get_donation_repository, get_user_repository
 from app.core.exceptions import register_exception_handlers
+from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.donations import router as donations_router
 from app.routers.health import router as health_router
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     application.include_router(matches_router)
     application.include_router(tracking_router)
     application.include_router(notifications_router)
+    application.include_router(admin_router)
 
     return application
 

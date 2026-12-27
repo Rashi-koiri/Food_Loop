@@ -490,7 +490,24 @@ See [API_DOCS.md](./API_DOCS.md) for all Phase 7 endpoints, JSON examples, `mess
 
 ## Phase 8 - Admin
 
-_Not started yet._
+### Purpose
+Give platform **ADMIN** accounts real live counts of users, donations, requests, matches, and notifications, plus read/filter views and the ability to **verify or reject NGOs**.
+
+### Files Created / Updated
+- `backend/app/schemas/auth.py` — added `REJECTED` to `UserStatus`.
+- `backend/app/schemas/admin.py` — `VerifyAction` (`verify` / `reject`), `VerifyUserRequest` (defaults to `verify`), `AdminDashboardResponse`.
+- `backend/app/services/admin_service.py` — `AdminService` computing real live counts (effective status for donations & requests), filtered user/donation/match listings, and NGO `verify` / `reject`.
+- `backend/app/routers/admin.py` — router-level `require_role(UserRole.ADMIN)` protecting all 5 endpoints: `GET /api/admin/dashboard`, `GET /api/admin/users`, `PATCH /api/admin/users/{user_id}/verify`, `GET /api/admin/donations`, `GET /api/admin/matches`.
+- `backend/app/core/dependencies.py` & `backend/app/main.py` — wired `get_admin_service` and registered `admin_router`.
+- `backend/tests/test_admin.py` — 5 test suites covering `401`/`403` guards, real counts incl. `EXPIRED`, all filters, `404`/`409`/`422` verify/reject rules, and the full `REQUIRE_VERIFIED_NGO=true` flow (blocked → rejected still blocked → verified allowed). **86 passed** total across Phases 0–8.
+
+### Key Rules Explained Simply
+- **Admin-only guard:** a single router-level dependency blocks unauthenticated callers (`401`) and non-admins (`403` for `DONOR` and `NGO`).
+- **Real counts only:** dashboard totals come strictly from the in-memory repositories (no fake monthly chart numbers).
+- **Verify vs Reject:** `verify` sets `verified=true, status=ACTIVE`; `reject` sets `verified=false, status=REJECTED`. When `REQUIRE_VERIFIED_NGO=true`, both `PENDING_VERIFICATION` and `REJECTED` NGOs are blocked (`403`) from creating requests, accepting matches, and claiming donations.
+- **Kept small:** `Suspend / Activate` is intentionally left out and documented in `API_DOCS.md` as a possible later addition. `REQUIRE_VERIFIED_NGO` remains `false` in `.env.example` (set to `true` in `.env` for the final demo).
+
+See [API_DOCS.md](./API_DOCS.md) for full Phase 8 examples, filters, and frontend/DB notes.
 
 ## Phase 9 - Finish
 
