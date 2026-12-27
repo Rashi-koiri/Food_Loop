@@ -1,0 +1,697 @@
+{
+  "info": {
+    "name": "FoodLoop Backend API",
+    "description": "Complete Postman collection (v2.1) for all 29 FoodLoop FastAPI endpoints plus key error cases (401, 403, 404, 409, 422).\n\nHow to use:\n1. Start the backend server (`uvicorn app.main:app --reload`).\n2. Run Register/Login requests for Donor, NGO, and Admin (replace placeholder passwords with your own test values).\n3. Login and Create requests automatically save tokens and IDs into collection variables (`donor_token`, `ngo_token`, `admin_token`, `donation_id`, `request_id`, `match_id`, `notification_id`, `ngo_user_id`).\n\nNo real passwords, secrets, or tokens are stored in this file.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "donor_token", "value": "" },
+    { "key": "ngo_token", "value": "" },
+    { "key": "admin_token", "value": "" },
+    { "key": "donation_id", "value": "" },
+    { "key": "request_id", "value": "" },
+    { "key": "match_id", "value": "" },
+    { "key": "notification_id", "value": "" },
+    { "key": "ngo_user_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/health",
+            "description": "Returns 200 OK with app status and metadata."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register Donor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Donor\",\n  \"email\": \"donor@example.com\",\n  \"password\": \"REPLACE_WITH_PASSWORD_MIN_8_CHARS\",\n  \"role\": \"donor\",\n  \"phone\": \"+91 90000 00001\",\n  \"address\": \"24 Park Street, Kolkata 700016\",\n  \"organization_name\": \"Example Community Kitchen\",\n  \"latitude\": 22.5535,\n  \"longitude\": 88.3523\n}"
+            },
+            "url": "{{base_url}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Register NGO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('ngo_user_id', body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example NGO Lead\",\n  \"email\": \"ngo@example.com\",\n  \"password\": \"REPLACE_WITH_PASSWORD_MIN_8_CHARS\",\n  \"role\": \"ngo\",\n  \"phone\": \"+91 90000 00002\",\n  \"address\": \"18 Gariahat Road, Kolkata 700019\",\n  \"organization_name\": \"Example Care Foundation\",\n  \"organization_address\": \"18 Gariahat Road, Ballygunge, Kolkata\",\n  \"registration_number\": \"NGO-EXAMPLE-0001\",\n  \"latitude\": 22.528,\n  \"longitude\": 88.3659\n}"
+            },
+            "url": "{{base_url}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Login Donor (saves donor_token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.access_token) {",
+                  "  pm.collectionVariables.set('donor_token', body.data.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"donor@example.com\",\n  \"password\": \"REPLACE_WITH_PASSWORD_MIN_8_CHARS\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login NGO (saves ngo_token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.access_token) {",
+                  "  pm.collectionVariables.set('ngo_token', body.data.access_token);",
+                  "}",
+                  "if (body && body.data && body.data.user && body.data.user.id) {",
+                  "  pm.collectionVariables.set('ngo_user_id', body.data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ngo@example.com\",\n  \"password\": \"REPLACE_WITH_PASSWORD_MIN_8_CHARS\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login Admin (saves admin_token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.access_token) {",
+                  "  pm.collectionVariables.set('admin_token', body.data.access_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"REPLACE_WITH_ADMIN_EMAIL\",\n  \"password\": \"REPLACE_WITH_ADMIN_PASSWORD\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/api/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Users",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/users/me"
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Donor Updated\",\n  \"phone\": \"+91 90000 00099\",\n  \"organization_name\": \"Example Community Kitchen\",\n  \"latitude\": 22.5419,\n  \"longitude\": 88.3526\n}"
+            },
+            "url": "{{base_url}}/api/users/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Donations",
+      "item": [
+        {
+          "name": "Create Donation (saves donation_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('donation_id', body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_name\": \"Steamed Rice & Dal Tadka\",\n  \"food_category\": \"cooked_meals\",\n  \"description\": \"Freshly prepared vegetarian meals packed in clean containers\",\n  \"quantity\": 30,\n  \"unit\": \"kg\",\n  \"food_type\": \"VEG\",\n  \"prepared_at\": \"2026-12-27T18:00:00\",\n  \"pickup_deadline\": \"2026-12-28T20:00:00\",\n  \"storage_conditions\": \"Keep warm in insulated containers\",\n  \"allergens\": \"None\",\n  \"special_instructions\": \"Use rear kitchen gate\",\n  \"available_pickup_window\": \"6:30 PM - 8:00 PM\",\n  \"pickup_address\": \"24 Park Street, Kolkata 700016\",\n  \"area\": \"Park Street\",\n  \"latitude\": 22.5535,\n  \"longitude\": 88.3523,\n  \"image_url\": \"https://example.com/sample-meal.jpg\",\n  \"contact_person\": \"Kitchen Manager\",\n  \"contact_phone\": \"+91 90000 00001\"\n}"
+            },
+            "url": "{{base_url}}/api/donations"
+          }
+        },
+        {
+          "name": "List & Filter Donations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/donations?category=cooked_meals&status=LISTED&food_type=VEG&latitude=22.528&longitude=88.3659&radius_km=10"
+          }
+        },
+        {
+          "name": "Get Single Donation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/donations/{{donation_id}}"
+          }
+        },
+        {
+          "name": "Update Donation (Owner DONOR)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 35,\n  \"special_instructions\": \"Call 10 minutes before arrival\"\n}"
+            },
+            "url": "{{base_url}}/api/donations/{{donation_id}}"
+          }
+        },
+        {
+          "name": "Cancel Donation (Owner DONOR)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/donations/{{donation_id}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. NGO Requests",
+      "item": [
+        {
+          "name": "Create Request (saves request_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('request_id', body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_category\": \"cooked_meals\",\n  \"food_type\": \"VEG\",\n  \"quantity_needed\": 30,\n  \"unit\": \"kg\",\n  \"needed_by\": \"2026-12-28T21:00:00\",\n  \"notes\": \"Hot vegetarian meals needed for evening shelter dinner\"\n}"
+            },
+            "url": "{{base_url}}/api/requests"
+          }
+        },
+        {
+          "name": "List My Requests (NGO / ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/requests?status=OPEN"
+          }
+        },
+        {
+          "name": "Update Request (Extra Endpoint, Owner NGO)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity_needed\": 35,\n  \"notes\": \"Updated headcount for evening dinner\"\n}"
+            },
+            "url": "{{base_url}}/api/requests/{{request_id}}"
+          }
+        },
+        {
+          "name": "Cancel Request (Extra Endpoint, Owner NGO)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/requests/{{request_id}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Matches (Rule-Based + ML Placeholder)",
+      "item": [
+        {
+          "name": "Get Recommended Matches (saves match_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && Array.isArray(body.data) && body.data.length > 0 && body.data[0].id) {",
+                  "  pm.collectionVariables.set('match_id', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/matches/recommended"
+          }
+        },
+        {
+          "name": "Direct Claim Donation (Extra Endpoint, saves match_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.id) {",
+                  "  pm.collectionVariables.set('match_id', body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/matches/claim/{{donation_id}}"
+          }
+        },
+        {
+          "name": "Accept Match (Owner NGO)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/matches/{{match_id}}/accept"
+          }
+        },
+        {
+          "name": "Reject Match (Owner NGO)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/matches/{{match_id}}/reject"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Tracking",
+      "item": [
+        {
+          "name": "Get Tracking History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ngo_token}}" }],
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        },
+        {
+          "name": "Update Status -> PICKED_UP (NGO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PICKED_UP\",\n  \"note\": \"Collected in insulated containers\"\n}"
+            },
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        },
+        {
+          "name": "Update Status -> IN_TRANSIT (NGO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_TRANSIT\",\n  \"note\": \"On the way to shelter\"\n}"
+            },
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        },
+        {
+          "name": "Update Status -> DELIVERED (NGO)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DELIVERED\",\n  \"note\": \"Arrived at community kitchen\"\n}"
+            },
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        },
+        {
+          "name": "Update Status -> COMPLETED (Donor / NGO / Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\",\n  \"note\": \"Distribution confirmed\"\n}"
+            },
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Notifications",
+      "item": [
+        {
+          "name": "List My Notifications (saves notification_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && Array.isArray(body.data.notifications) && body.data.notifications.length > 0) {",
+                  "  pm.collectionVariables.set('notification_id', body.data.notifications[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/notifications?unread_only=false"
+          }
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/notifications/{{notification_id}}/read"
+          }
+        },
+        {
+          "name": "Mark All Read (Extra Endpoint)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/notifications/read-all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Admin (Extra Endpoints, ADMIN Only)",
+      "item": [
+        {
+          "name": "Admin Dashboard (Real Counts)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/dashboard"
+          }
+        },
+        {
+          "name": "Admin List Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/users?role=NGO"
+          }
+        },
+        {
+          "name": "Admin Verify NGO",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"verify\"\n}"
+            },
+            "url": "{{base_url}}/api/admin/users/{{ngo_user_id}}/verify"
+          }
+        },
+        {
+          "name": "Admin Reject NGO",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"reject\"\n}"
+            },
+            "url": "{{base_url}}/api/admin/users/{{ngo_user_id}}/verify"
+          }
+        },
+        {
+          "name": "Admin List Donations",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/donations"
+          }
+        },
+        {
+          "name": "Admin List Matches",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/matches"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Error Cases (401, 403, 404, 409, 422)",
+      "item": [
+        {
+          "name": "401 - Missing Token (/api/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "403 - Donor Calling Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/admin/dashboard"
+          }
+        },
+        {
+          "name": "403 - Donor Creating NGO Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_category\": \"cooked_meals\",\n  \"food_type\": \"VEG\",\n  \"quantity_needed\": 10,\n  \"unit\": \"kg\",\n  \"needed_by\": \"2026-12-28T20:00:00\"\n}"
+            },
+            "url": "{{base_url}}/api/requests"
+          }
+        },
+        {
+          "name": "404 - Missing Donation ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/donations/don-does-not-exist"
+          }
+        },
+        {
+          "name": "404 - Missing Notification ID",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{donor_token}}" }],
+            "url": "{{base_url}}/api/notifications/ntf-does-not-exist/read"
+          }
+        },
+        {
+          "name": "409 - Invalid Tracking Status Jump (ACCEPTED -> COMPLETED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ngo_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}"
+            },
+            "url": "{{base_url}}/api/tracking/{{match_id}}"
+          }
+        },
+        {
+          "name": "422 - Register Password Too Short",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Short Pass\",\n  \"email\": \"short@example.com\",\n  \"password\": \"1234\",\n  \"role\": \"donor\",\n  \"phone\": \"+91 90000 00003\",\n  \"address\": \"24 Park Street, Kolkata\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/register"
+          }
+        },
+        {
+          "name": "422 - Profile Update Forbidden Field (role)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}"
+            },
+            "url": "{{base_url}}/api/users/me"
+          }
+        },
+        {
+          "name": "422 - Radius Without Coordinates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/donations?radius_km=5"
+          }
+        },
+        {
+          "name": "422 - Donation Base64 Image Rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{donor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_name\": \"Sample Food\",\n  \"food_category\": \"cooked_meals\",\n  \"description\": \"Testing base64 image rejection rule\",\n  \"quantity\": 5,\n  \"unit\": \"kg\",\n  \"food_type\": \"VEG\",\n  \"prepared_at\": \"2026-12-27T18:00:00\",\n  \"pickup_deadline\": \"2026-12-28T20:00:00\",\n  \"pickup_address\": \"24 Park Street, Kolkata\",\n  \"latitude\": 22.5535,\n  \"longitude\": 88.3523,\n  \"image_url\": \"data:image/png;base64,iVBORw0KGgo=\",\n  \"contact_person\": \"Manager\",\n  \"contact_phone\": \"+91 90000 00001\"\n}"
+            },
+            "url": "{{base_url}}/api/donations"
+          }
+        }
+      ]
+    }
+  ]
+}
