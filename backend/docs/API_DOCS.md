@@ -1,6 +1,8 @@
 # FoodLoop Backend API Documentation
 
-> **Living document** — updated through **Phase 8 (Admin)**. More sections will be added as Phase 9 is completed.
+> **Complete API reference** — covers all **29 endpoints** across **Phases 0–8**. See [FoodLoop_API.postman_collection.json](./FoodLoop_API.postman_collection.json) for a ready-to-import Postman v2.1 collection, [DATA_MODEL.md](./DATA_MODEL.md) for entity definitions, and [MYSQL_MIGRATION.md](./MYSQL_MIGRATION.md) for database migration steps.
+
+> **Extra endpoints beyond the original task list:** `PUT /api/requests/{request_id}`, `PATCH /api/requests/{request_id}/cancel`, `POST /api/matches/claim/{donation_id}`, `PATCH /api/notifications/read-all`, `GET /api/admin/users`, `PATCH /api/admin/users/{user_id}/verify`, `GET /api/admin/donations`, and `GET /api/admin/matches`. Each is labeled clearly below.
 
 ## Base URL
 - Local development: `http://127.0.0.1:8000`
@@ -472,10 +474,74 @@ Lists and filters donations. Any `LISTED` donation whose `pickup_deadline` has p
 
 **Example:** `GET /api/donations?latitude=22.5535&longitude=88.3523&radius_km=6&status=LISTED`
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Donations retrieved successfully",
+  "data": [
+    {
+      "id": "don-a1b2c3d4e5",
+      "donor_id": "usr-a1b2c3d4e5f6",
+      "donor_name": "Saffron Courtyard Kitchen",
+      "food_name": "Steamed Rice & Dal Tadka",
+      "food_category": "COOKED_MEALS",
+      "description": "Freshly prepared vegetarian meals packed in clean containers",
+      "quantity": 30.0,
+      "unit": "kg",
+      "food_type": "VEG",
+      "prepared_at": "2026-12-27T12:30:00Z",
+      "pickup_deadline": "2026-12-28T14:30:00Z",
+      "storage_conditions": "Keep warm in insulated containers",
+      "allergens": null,
+      "special_instructions": "Use rear kitchen gate",
+      "available_pickup_window": "6:30 PM - 8:00 PM",
+      "pickup_address": "24 Park Street, Kolkata 700016",
+      "area": "Park Street",
+      "latitude": 22.5535,
+      "longitude": 88.3523,
+      "image_url": null,
+      "contact_person": "Kitchen Manager",
+      "contact_phone": "+91 90000 00001",
+      "status": "LISTED",
+      "distance_km": 0.0,
+      "urgency_score": 45.0,
+      "urgency_level": "MEDIUM",
+      "created_at": "2026-12-27T12:45:00Z",
+      "updated_at": "2026-12-27T12:45:00Z"
+    }
+  ]
+}
+```
+
 ---
 
 ### `GET /api/donations/{id}` (Public)
 Returns one donation by ID (or `404 Not Found`).
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Donation retrieved successfully",
+  "data": {
+    "id": "don-a1b2c3d4e5",
+    "donor_id": "usr-a1b2c3d4e5f6",
+    "donor_name": "Saffron Courtyard Kitchen",
+    "food_name": "Steamed Rice & Dal Tadka",
+    "food_category": "COOKED_MEALS",
+    "quantity": 30.0,
+    "unit": "kg",
+    "food_type": "VEG",
+    "status": "LISTED",
+    "urgency_score": 45.0,
+    "urgency_level": "MEDIUM",
+    "pickup_deadline": "2026-12-28T14:30:00Z",
+    "created_at": "2026-12-27T12:45:00Z",
+    "updated_at": "2026-12-27T12:45:00Z"
+  }
+}
+```
 
 ---
 
@@ -485,12 +551,48 @@ Partial or full update of editable fields.
 - Blocked once status is past `LISTED` (or `EXPIRED`) → `409 Conflict`
 - Re-validates `quantity > 0`, `pickup_deadline > prepared_at`, and `pickup_deadline > now`
 
+**Request Body:**
+```json
+{
+  "quantity": 35,
+  "special_instructions": "Call 10 minutes before arrival"
+}
+```
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Donation updated successfully",
+  "data": {
+    "id": "don-a1b2c3d4e5",
+    "quantity": 35.0,
+    "special_instructions": "Call 10 minutes before arrival",
+    "status": "LISTED",
+    "updated_at": "2026-12-27T13:10:00Z"
+  }
+}
+```
+
 ---
 
 ### `PATCH /api/donations/{id}/cancel` (Protected — owner `DONOR` only)
 Sets status to `CANCELLED`.
 - Non-owner → `403 Forbidden`
 - Blocked once `PICKED_UP`, `IN_TRANSIT`, `DELIVERED`, `COMPLETED`, already `CANCELLED`, or `EXPIRED` → `409 Conflict`
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Donation cancelled successfully",
+  "data": {
+    "id": "don-a1b2c3d4e5",
+    "status": "CANCELLED",
+    "updated_at": "2026-12-27T13:15:00Z"
+  }
+}
+```
 
 ---
 
@@ -744,21 +846,84 @@ Creates a new `OPEN` food-need request.
 - `needed_within_hours` — only `OPEN` requests needed within this many hours
 - `search` — case-insensitive match on `notes` and `ngo_name`
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Requests retrieved successfully",
+  "data": [
+    {
+      "id": "req-a1b2c3d4e5",
+      "ngo_id": "usr-a1b2c3d4e5f6",
+      "ngo_name": "Asha Annadaan Foundation",
+      "food_category": "COOKED_MEALS",
+      "food_type": "VEG",
+      "quantity_needed": 30.0,
+      "unit": "kg",
+      "needed_by": "2026-12-26T13:00:00Z",
+      "notes": "Hot vegetarian meals for evening shelter dinner.",
+      "latitude": 22.528,
+      "longitude": 88.3659,
+      "status": "OPEN",
+      "created_at": "2026-12-25T16:50:00.123456Z",
+      "updated_at": "2026-12-25T16:50:00.123456Z"
+    }
+  ]
+}
+```
+
 ---
 
-### `PUT /api/requests/{request_id}` (Protected — owner `NGO` only)
+### `PUT /api/requests/{request_id}` (Protected — owner `NGO` only — *extra endpoint beyond original task list*)
 Partial update of editable fields (`food_category`, `food_type`, `quantity_needed`, `unit`, `needed_by`, `notes`, `latitude`, `longitude`). `extra="forbid"`.
 - Non-owner / `DONOR` → `403 Forbidden`
 - Missing ID → `404 Not Found`
 - Editable **only while `OPEN` (and not `EXPIRED`)** → `409 Conflict` otherwise
 
+**Request Body:**
+```json
+{
+  "quantity_needed": 35,
+  "notes": "Updated headcount for evening dinner"
+}
+```
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Request updated successfully",
+  "data": {
+    "id": "req-a1b2c3d4e5",
+    "quantity_needed": 35.0,
+    "notes": "Updated headcount for evening dinner",
+    "status": "OPEN",
+    "updated_at": "2026-12-25T17:05:00Z"
+  }
+}
+```
+
 ---
 
-### `PATCH /api/requests/{request_id}/cancel` (Protected — owner `NGO` only)
+### `PATCH /api/requests/{request_id}/cancel` (Protected — owner `NGO` only — *extra endpoint beyond original task list*)
 Sets status to `CANCELLED`.
 - Allowed when `OPEN` or `MATCHED`.
 - Blocked with `409 Conflict` when `FULFILLED`, already `CANCELLED`, or `EXPIRED`.
 - Non-owner → `403 Forbidden`; missing ID → `404 Not Found`.
+- Emits `REQUEST_CANCELLED` notification to matching donor(s) if linked to active `PENDING`/`ACCEPTED` matches.
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Request cancelled successfully",
+  "data": {
+    "id": "req-a1b2c3d4e5",
+    "status": "CANCELLED",
+    "updated_at": "2026-12-25T17:10:00Z"
+  }
+}
+```
 
 ---
 
@@ -858,11 +1023,41 @@ Scores eligible active pairs (`LISTED` non-expired donations ↔ `OPEN` non-expi
 
 ---
 
-### `POST /api/matches/claim/{donation_id}` (Protected — `NGO` only)
+### `POST /api/matches/claim/{donation_id}` (Protected — `NGO` only — *extra endpoint beyond original task list*)
 Direct claim without a Phase 4 request (matches the frontend's existing **Claim** button). Creates a match with `request_id: null` and accepts it atomically (`201 Created`).
 - Already accepted / unavailable / expired → `409 Conflict`
 - Missing donation → `404 Not Found`
-- Unverified NGO when `REQUIRE_VERIFIED_NGO=true` → `403 Forbidden`
+- Unverified/rejected NGO when `REQUIRE_VERIFIED_NGO=true` → `403 Forbidden`
+
+**Success Response (`201 Created`):**
+```json
+{
+  "success": true,
+  "message": "Donation claimed successfully",
+  "data": {
+    "id": "mat-direct0001",
+    "donation_id": "don-1234567890",
+    "request_id": null,
+    "ngo_id": "usr-ngo-1",
+    "donor_id": "usr-donor-1",
+    "rule_score": 100.0,
+    "ml_urgency": null,
+    "ml_probability": null,
+    "ml_probabilities": null,
+    "ml_available": false,
+    "final_score": 100.0,
+    "reasons": [
+      "Rule-based: Direct claim by NGO (no linked request)",
+      "Rule-based: Distance 2.4 km",
+      "ML urgency unavailable (not available yet); ranked by rule_score only."
+    ],
+    "distance_km": 2.4,
+    "status": "ACCEPTED",
+    "created_at": "2026-12-26T14:00:00Z",
+    "updated_at": "2026-12-26T14:00:00Z"
+  }
+}
+```
 
 ---
 
@@ -872,10 +1067,40 @@ Accepts a `PENDING` match atomically.
 - Missing match → `404 Not Found`
 - Duplicate accept / expired / unavailable donation / competing accept lost race → `409 Conflict`
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Match accepted successfully",
+  "data": {
+    "id": "mat-a1b2c3d4e5",
+    "donation_id": "don-1234567890",
+    "request_id": "req-0987654321",
+    "status": "ACCEPTED",
+    "updated_at": "2026-12-26T14:05:00Z"
+  }
+}
+```
+
 ---
 
 ### `PATCH /api/matches/{match_id}/reject` (Protected — owner `NGO` only)
 Rejects a `PENDING` match. Donation **stays `LISTED`**, linked request returns to `OPEN` (if `MATCHED`).
+
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Match rejected successfully",
+  "data": {
+    "id": "mat-a1b2c3d4e5",
+    "donation_id": "don-1234567890",
+    "request_id": "req-0987654321",
+    "status": "REJECTED",
+    "updated_at": "2026-12-26T14:08:00Z"
+  }
+}
+```
 
 ---
 
@@ -976,6 +1201,8 @@ Advances the delivery status and appends a new history entry.
 }
 ```
 
+**Success Response (`200 OK`):** returns the updated `TrackingResponse` (same schema as `GET /api/tracking/{match_id}` above, with the new history entry appended and updated `allowed_next_statuses`).
+
 ---
 
 ### Frontend & Database Team Notes (Phase 6)
@@ -1072,6 +1299,31 @@ Marks a single notification as read.
 
 Marks all of the authenticated user's unread notifications as read without affecting any other user's notifications. Returns the updated list with `unread_count: 0`.
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "All notifications marked as read",
+  "data": {
+    "unread_count": 0,
+    "notifications": [
+      {
+        "id": "ntf-a1b2c3d4e5",
+        "user_id": "usr-donor-1",
+        "type": "MATCH_ACCEPTED",
+        "title": "Donation accepted",
+        "message": "An NGO has accepted your donation 'Veg Biryani Trays'.",
+        "donation_id": "don-1234567890",
+        "match_id": "mat-0987654321",
+        "request_id": "req-5555555555",
+        "is_read": true,
+        "created_at": "2026-12-27T14:20:00.123456Z"
+      }
+    ]
+  }
+}
+```
+
 ---
 
 ### Frontend & Database Team Notes (Phase 7)
@@ -1152,7 +1404,7 @@ Returns **real live counts** computed directly from the repositories (no mock/sa
 
 ---
 
-### `GET /api/admin/users` (`ADMIN` only)
+### `GET /api/admin/users` (`ADMIN` only — *extra endpoint beyond original task list*)
 Returns a list of `UserResponse` objects (newest first; never contains `password` or `password_hash`).
 
 **Optional Query Parameters:**
@@ -1161,9 +1413,35 @@ Returns a list of `UserResponse` objects (newest first; never contains `password
 - `status` — `ACTIVE`, `PENDING_VERIFICATION`, or `REJECTED`
 - `search` — case-insensitive match on `name`, `email`, and `organization_name`
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Users retrieved successfully",
+  "data": [
+    {
+      "id": "usr-ngo-1",
+      "name": "Rohan Sen",
+      "email": "ngo@example.com",
+      "phone": "+91 90000 00002",
+      "role": "NGO",
+      "organization_name": "Asha Annadaan Foundation",
+      "organization_address": "18 Gariahat Road, Kolkata",
+      "registration_number": "NGO-EXAMPLE-0001",
+      "address": "18 Gariahat Road, Kolkata 700019",
+      "latitude": 22.528,
+      "longitude": 88.3659,
+      "verified": false,
+      "status": "PENDING_VERIFICATION",
+      "created_at": "2026-12-27T10:00:00Z"
+    }
+  ]
+}
+```
+
 ---
 
-### `PATCH /api/admin/users/{user_id}/verify` (`ADMIN` only)
+### `PATCH /api/admin/users/{user_id}/verify` (`ADMIN` only — *extra endpoint beyond original task list*)
 Verifies or rejects an `NGO` account.
 - **Optional request body (`extra="forbid"`):** `{"action": "verify" | "reject"}` (defaults to `"verify"` when omitted).
 - `"verify"` → sets `verified = true`, `status = "ACTIVE"`.
@@ -1179,19 +1457,37 @@ Verifies or rejects an `NGO` account.
 }
 ```
 
+**Success Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "NGO verified successfully",
+  "data": {
+    "id": "usr-ngo-1",
+    "role": "NGO",
+    "verified": true,
+    "status": "ACTIVE"
+  }
+}
+```
+
 ---
 
-### `GET /api/admin/donations` (`ADMIN` only)
+### `GET /api/admin/donations` (`ADMIN` only — *extra endpoint beyond original task list*)
 Returns all platform donations using effective status (`EXPIRED` for overdue `LISTED`).
 
 **Optional Query Parameters:** `status`, `category`, `food_type`, `donor_id`, `search` (`food_name`, `donor_name`, `area`, `pickup_address`).
 
+**Success Response (`200 OK`):** returns `{ "success": true, "message": "Admin donations retrieved successfully", "data": [ ...DonationResponse ] }`.
+
 ---
 
-### `GET /api/admin/matches` (`ADMIN` only)
+### `GET /api/admin/matches` (`ADMIN` only — *extra endpoint beyond original task list*)
 Returns all platform matches (newest first).
 
 **Optional Query Parameters:** `status`, `donation_id`, `ngo_id`, `donor_id`.
+
+**Success Response (`200 OK`):** returns `{ "success": true, "message": "Admin matches retrieved successfully", "data": [ ...MatchResponse ] }`.
 
 ---
 

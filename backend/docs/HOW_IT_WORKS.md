@@ -511,4 +511,16 @@ See [API_DOCS.md](./API_DOCS.md) for full Phase 8 examples, filters, and fronten
 
 ## Phase 9 - Finish
 
-_Not started yet._
+### Purpose
+Package the finished backend with complete documentation, a Postman test collection, a database data model, a MySQL migration guide, a clean `README.md`, and a regenerated `requirements.txt` so teammates can connect the React frontend, MySQL database, and ML model cleanly.
+
+### Files Created / Updated
+- `backend/docs/FoodLoop_API.postman_collection.json` — valid Postman v2.1 collection with **10 folders / 46 requests** covering all **29 endpoints** plus key `401`, `403`, `404`, `409`, and `422` error cases, using collection variables (`base_url`, `donor_token`, `ngo_token`, `admin_token`, `donation_id`, `request_id`, `match_id`, `notification_id`, `ngo_user_id`) and zero real passwords/secrets.
+- `backend/docs/API_DOCS.md` — unified complete reference with request/response JSON for all 29 endpoints, frontend auth instructions, mapping tables, and clear notes on extra endpoints beyond the original task list.
+- `backend/docs/DATA_MODEL.md` — table-based entity, field, enum, and relationship spec for the MySQL teammate (no SQL or ORM code).
+- `backend/docs/MYSQL_MIGRATION.md` — repository-swap guide explaining transactions for accept/claim, one active `ACCEPTED` match per donation, UTC datetimes, `dedupe_key` uniqueness, and which files change vs stay untouched (no MySQL code).
+- `backend/README.md` — setup, run, test, env variable names only, folder structure, short endpoint list, rule-based matching note, and link to `docs/ML_INTEGRATION.md`.
+- `backend/requirements.txt` — regenerated cleanly in UTF-8 from `backend/venv` (69 packages, 0 ML packages).
+- Final verification: **`pytest -v` → 86 passed in 34.58s**.
+
+All 9 phases (Phases 0–9) of the FoodLoop FastAPI backend are now complete!

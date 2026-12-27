@@ -1,4 +1,4 @@
-CURRENT PHASE: PHASE 8 - Admin (done)
+CURRENT PHASE: PHASE 9 - Finish (done)
 
 === CURRENT STATE (already done, do NOT redo) ===
 - Repo: FOODLOOP_main (GitHub: Rashi-koiri/Food_Loop). Default
@@ -628,12 +628,12 @@ PHASE 9 - Finish
    repositories.
  - README.md with setup and run steps, and a final requirements.txt.
  Checklist:
- - [ ] Complete pytest suite
- - [ ] Postman collection (JSON file) with example requests for every endpoint and error cases
- - [ ] docs/API_DOCS.md with example request/response JSON for every endpoint and auth instructions for the frontend dev
- - [ ] docs/DATA_MODEL.md with fields and relationships the APIs expect, for the MySQL teammate
- - [ ] docs/MYSQL_MIGRATION.md explaining how to replace the in-memory repositories
- - [ ] README.md with setup and run steps, and final requirements.txt
+ - [x] Complete pytest suite
+ - [x] Postman collection (JSON file) with example requests for every endpoint and error cases
+ - [x] docs/API_DOCS.md with example request/response JSON for every endpoint and auth instructions for the frontend dev
+ - [x] docs/DATA_MODEL.md with fields and relationships the APIs expect, for the MySQL teammate
+ - [x] docs/MYSQL_MIGRATION.md explaining how to replace the in-memory repositories
+ - [x] README.md with setup and run steps, and final requirements.txt
 
 === START ===
 Do nothing until I say "start phase N". At the start of every
