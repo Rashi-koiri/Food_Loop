@@ -10,6 +10,7 @@ import AmbientGlow from '../../components/backgrounds/AmbientGlow';
 import BotanicalPattern from '../../components/backgrounds/BotanicalPattern';
 import { FOODLOOP_IMAGES } from '../../assets/images';
 import { DEMO_ACCOUNTS } from '../../data/mockUsers';
+import { USE_MOCK_API } from '../../services/api';
 import { validateLoginForm } from '../../utils/validators';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
@@ -38,7 +39,12 @@ export default function Login() {
     setSubmitting(true);
     try {
       const user = await login({ email: form.email, password: form.password });
-      addToast(`Welcome back, ${user.name}! Signed in (demo mode).`, 'success');
+      addToast(
+        USE_MOCK_API
+          ? `Welcome back, ${user.name}! Signed in (demo mode).`
+          : `Welcome back, ${user.name}!`,
+        'success'
+      );
       const fallback = getDashboardPathForRole(user.role);
       const from = location.state?.from?.pathname;
       navigate(from && from !== '/login' ? from : fallback, { replace: true });
@@ -90,7 +96,9 @@ export default function Login() {
           </p>
         </div>
         <p className="relative z-10 text-xs text-[#b8cbbd]">
-          Phase 2 Frontend Demo · Mock authentication only. No passwords are stored.
+          {USE_MOCK_API
+            ? 'Frontend Demo · Mock authentication only. No passwords are stored.'
+            : 'Secured with JWT & Argon2 · Connected to FoodLoop API.'}
         </p>
       </div>
 
@@ -113,18 +121,20 @@ export default function Login() {
             message="Mock auth active: pick a demo account below or enter any email and 6+ character password. Passwords are never saved to localStorage."
           />
 
-          <div className="flex flex-wrap gap-2">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.role}
-                type="button"
-                onClick={() => fillDemoAccount(acct.email)}
-                className="rounded-full border border-[#d6e2d3] bg-white px-3 py-1.5 text-xs font-semibold text-[#164B35] transition-colors hover:bg-[#EAF2E8]"
-              >
-                Use {acct.label}
-              </button>
-            ))}
-          </div>
+          {USE_MOCK_API && (
+            <div className="flex flex-wrap gap-2">
+              {DEMO_ACCOUNTS.map((acct) => (
+                <button
+                  key={acct.role}
+                  type="button"
+                  onClick={() => fillDemoAccount(acct.email)}
+                  className="rounded-full border border-[#d6e2d3] bg-white px-3 py-1.5 text-xs font-semibold text-[#164B35] transition-colors hover:bg-[#EAF2E8]"
+                >
+                  Use {acct.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="fl-card space-y-4 p-6">
             {apiError && (

@@ -1,6 +1,9 @@
 import { Info } from 'lucide-react';
+import { USE_MOCK_API } from '../../services/api';
 
 export default function DemoBanner({ message, compact = false }) {
+  if (!USE_MOCK_API) return null;
+
   return (
     <div
       className={`flex items-start gap-2.5 rounded-xl border border-[#d6e2d3] bg-[#EAF2E8]/80 text-[#164B35] ${
