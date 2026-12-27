@@ -186,6 +186,11 @@ export async function createDonation(payload, currentUser) {
     const coords = Array.isArray(payload.coordinates) ? payload.coordinates : [22.5726, 88.3639];
     const allowedCats = ['cooked_meals', 'produce', 'bakery', 'dairy', 'packaged', 'other'];
     const allowedUnits = ['kg', 'meals', 'crates', 'packets', 'liters'];
+    const rawImg = payload.imagePreview;
+    const safeImageUrl =
+      typeof rawImg === 'string' && /^https?:\/\//i.test(rawImg) && rawImg.length <= 500
+        ? rawImg
+        : null;
     const res = await apiRequest('/donations', {
       method: 'POST',
       body: JSON.stringify({
@@ -198,7 +203,7 @@ export async function createDonation(payload, currentUser) {
         lat: Number(coords[0]),
         lng: Number(coords[1]),
         expiry_time: payload.bestBefore,
-        image_url: payload.imagePreview || null,
+        image_url: safeImageUrl,
       }),
     });
     return createApiResponse(mapBackendDonationToUi(res.data), 'Donation published.');

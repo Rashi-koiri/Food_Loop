@@ -47,13 +47,45 @@ export async function toggleUserStatus(userId) {
 
 export async function fetchNgoRequests() {
   if (!USE_MOCK_API) {
-    return apiRequest('/ngos/my-claims');
+    const res = await apiRequest('/ngos/my-claims');
+    const mapped = (res.data || []).map((c) => ({
+      id: String(c.id),
+      donationId: c.donation_id,
+      foodName: `Donation #${c.donation_id}`,
+      donorName: c.ngo_name || 'Verified NGO',
+      status: c.status,
+      notes: c.notes || '',
+      requestedAt: c.claimed_at,
+    }));
+    return createApiResponse(mapped);
   }
   await delay(260);
   return createApiResponse([...requestStore]);
 }
 
-export async function updateNgoRequestStatus(requestId, status) {
+export async function updateNgoRequestStatus(requestId, status, donationId = null) {
+  if (!USE_MOCK_API) {
+    const targetId = donationId || requestId;
+    const statusMap = {
+      scheduled: 'pickup_scheduled',
+      collected: 'in_transit',
+      picked_up: 'in_transit',
+    };
+    const backendStatus = statusMap[status] || status;
+    const res = await apiRequest(`/donations/${targetId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: backendStatus }),
+    });
+    return createApiResponse({
+      id: String(requestId),
+      donationId: res.data.id,
+      foodName: res.data.title,
+      donorName: res.data.donor_name || 'Partner Donor',
+      status: res.data.status,
+      notes: res.data.claim?.notes || '',
+      requestedAt: res.data.claim?.claimed_at || res.data.created_at,
+    });
+  }
   await delay(320);
   requestStore = requestStore.map((r) => (r.id === requestId ? { ...r, status } : r));
   const updated = requestStore.find((r) => r.id === requestId);
